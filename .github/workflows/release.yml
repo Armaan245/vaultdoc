@@ -111,5 +111,5 @@ jobs:
           releaseName: 'VaultDoc ${{ github.ref_name }}'
           releaseBody: 'See the assets below to download the VaultDoc installer for your platform.'
           releaseDraft: true
-          prerelease: false
+          prerelease: true
 
