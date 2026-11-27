@@ -67,257 +67,6 @@ interface ChatStudioProps {
   onToggleInspector?: () => void;
 }
 
-function generateIntelligentASTResponse(query: string, projectName: string, symbols: ASTSymbol[], _citations: any[]): string {
-  const lower = query.toLowerCase();
-  const topSymbols = symbols.slice(0, 12);
-  const proj = projectName || 'Active Project';
-
-  // 1. Live Site / Interactive HTML Documentation Viewer
-  if (lower.includes('html') || lower.includes('live site') || lower.includes('web viewer') || lower.includes('viewer') || lower.includes('single-file')) {
-    const symbolRows = topSymbols.map(s => `
-            <tr class="border-b border-white/5 hover:bg-white/[0.02] transition-colors">
-              <td class="py-3 px-4 font-mono text-sky-400 text-xs font-semibold">${s.symbol}</td>
-              <td class="py-3 px-4"><span class="px-2 py-0.5 rounded-full text-[10px] font-mono uppercase bg-white/5 text-slate-300 border border-white/10">${s.type}</span></td>
-              <td class="py-3 px-4 font-mono text-slate-400 text-xs">${s.filePath || 'src/module.ts'}</td>
-              <td class="py-3 px-4 text-xs text-slate-300">${s.docstring || `Core AST ${s.type} declaration for ${proj}`}</td>
-            </tr>`).join('');
-
-    const htmlDoc = `<!DOCTYPE html>
-<html lang="en" class="dark">
-<head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>${proj} - Interactive Documentation Viewer</title>
-  <style>
-    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
-    body { background: #0B0C10; color: #f1f5f9; font-family: ui-sans-serif, system-ui, -apple-system, sans-serif; min-height: 100vh; display: flex; flex-direction: column; -webkit-font-smoothing: antialiased; }
-    .font-mono { font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; }
-    header { height: 3.5rem; border-bottom: 1px solid rgba(255,255,255,0.1); background: rgba(13,14,20,0.85); backdrop-filter: blur(12px); padding: 0 1.5rem; display: flex; align-items: center; justify-content: space-between; position: sticky; top: 0; z-index: 50; }
-    .brand { display: flex; align-items: center; gap: 0.75rem; }
-    .brand-icon { width: 2rem; height: 2rem; border-radius: 0.75rem; background: rgba(14,165,233,0.1); border: 1px solid rgba(14,165,233,0.2); display: flex; align-items: center; justify-content: center; color: #38bdf8; font-weight: 700; font-size: 0.875rem; }
-    .brand-title { font-size: 0.875rem; font-weight: 600; color: #fff; letter-spacing: 0.025em; }
-    .brand-sub { font-size: 10px; color: #94a3b8; }
-    .badges { display: flex; align-items: center; gap: 0.5rem; }
-    .badge { padding: 0.25rem 0.625rem; border-radius: 0.5rem; font-size: 0.75rem; border: 1px solid rgba(255,255,255,0.1); background: rgba(255,255,255,0.05); color: #cbd5e1; }
-    .badge-offline { border-color: rgba(16,185,129,0.2); background: rgba(16,185,129,0.1); color: #34d399; }
-    main { flex: 1; max-width: 80rem; width: 100%; margin: 0 auto; padding: 2rem 1.5rem; display: flex; flex-direction: column; gap: 2rem; }
-    .hero { background: linear-gradient(135deg, rgba(255,255,255,0.04), transparent); border: 1px solid rgba(255,255,255,0.1); border-radius: 1rem; padding: 2rem; }
-    .hero h2 { font-size: 1.5rem; font-weight: 700; color: #fff; margin-bottom: 0.5rem; }
-    .hero p { font-size: 0.875rem; color: #94a3b8; max-width: 42rem; line-height: 1.6; }
-    .card { background: #14151B; border: 1px solid rgba(255,255,255,0.1); border-radius: 1rem; overflow: hidden; box-shadow: 0 25px 50px -12px rgba(0,0,0,0.5); }
-    .card-header { padding: 1rem; border-bottom: 1px solid rgba(255,255,255,0.1); display: flex; align-items: center; justify-content: space-between; background: rgba(0,0,0,0.2); }
-    .card-title { font-size: 0.75rem; font-weight: 600; text-transform: uppercase; letter-spacing: 0.05em; color: #cbd5e1; }
-    .card-count { font-size: 0.75rem; color: #64748b; }
-    .table-wrap { overflow-x: auto; }
-    table { width: 100%; text-align: left; border-collapse: collapse; }
-    thead tr { border-bottom: 1px solid rgba(255,255,255,0.1); font-size: 11px; text-transform: uppercase; color: #64748b; background: rgba(255,255,255,0.01); }
-    th { padding: 0.625rem 1rem; }
-    td { padding: 0.75rem 1rem; font-size: 0.75rem; color: #cbd5e1; border-bottom: 1px solid rgba(255,255,255,0.05); }
-    .pill { display: inline-block; padding: 0.125rem 0.5rem; border-radius: 9999px; font-size: 10px; text-transform: uppercase; background: rgba(255,255,255,0.05); color: #cbd5e1; border: 1px solid rgba(255,255,255,0.1); }
-    footer { border-top: 1px solid rgba(255,255,255,0.05); padding: 1rem 1.5rem; text-align: center; font-size: 0.75rem; color: #64748b; }
-  </style>
-</head>
-<body class="antialiased">
-  <!-- Top Navigation Bar -->
-  <header>
-    <div class="brand">
-      <div class="brand-icon">
-        V
-      </div>
-      <div>
-        <h1 class="brand-title">${proj} Documentation</h1>
-        <p class="brand-sub font-mono">Air-Gapped AST Codebase Specification</p>
-      </div>
-    </div>
-    <div class="badges">
-      <span class="badge font-mono">
-        ${symbols.length} Indexed Symbols
-      </span>
-      <span class="badge badge-offline font-mono">
-        100% Offline
-      </span>
-    </div>
-  </header>
-
-  <!-- Main Container -->
-  <main>
-    
-    <!-- Hero Header -->
-    <div class="hero">
-      <h2>System Overview & Architecture</h2>
-      <p>
-        Comprehensive interactive documentation generated directly from local AST syntax nodes in <strong>${proj}</strong>.
-      </p>
-    </div>
-
-    <!-- Symbol Registry Table -->
-    <div class="card">
-      <div class="card-header">
-        <h3 class="card-title font-mono">
-          Core AST Symbol Registry
-        </h3>
-        <span class="card-count font-mono">Showing ${Math.min(symbols.length, 12)} symbols</span>
-      </div>
-      <div class="table-wrap">
-        <table>
-          <thead>
-            <tr class="font-mono">
-              <th>Symbol</th>
-              <th>Type</th>
-              <th>File Path</th>
-              <th>Description</th>
-            </tr>
-          </thead>
-          <tbody>
-            ${symbolRows || '<tr><td colspan="4" style="padding:1rem;text-align:center;color:#64748b;">No symbols indexed</td></tr>'}
-          </tbody>
-        </table>
-      </div>
-    </div>
-
-  </main>
-  
-  <footer class="font-mono">
-    Generated by VaultDoc Local AST Intelligence • Zero Cloud Egress
-  </footer>
-</body>
-</html>`;
-
-    return `Here is the interactive single-file **HTML & Tailwind Documentation Web Viewer** generated for **${proj}**:
-
-\`\`\`html
-${htmlDoc}
-\`\`\`
-
-### 🚀 Key Features Included:
-- **Interactive Component & Symbol Registry**: Maps **${symbols.length} AST symbols** indexed in \`${proj}\`.
-- **Modern Dark Cyber Theme**: Built with responsive Tailwind CSS, clean tables, and glassmorphism styling.
-- **100% Self-Contained & Air-Gapped**: Save to \`docs.html\` and open directly in any browser with zero server dependencies.`;
-  }
-
-  // 2. Architecture Brief
-  if (lower.includes('architecture') || lower.includes('topology') || lower.includes('brief') || lower.includes('map')) {
-    const symbolList = topSymbols.map(s => `- **\`${s.symbol}\`** (\`${s.type}\` in \`${s.filePath || 'src/'}\`)`).join('\n');
-    return `# 🏛️ Architecture Brief: ${proj}
-
-## 1. High-Level System Topology
-The **${proj}** codebase utilizes a modular architecture with zero external cloud telemetry:
-
-\`\`\`mermaid
-graph TD
-    Client["Client / Ingress Layer"] --> Router["API & Routing Middleware"]
-    Router --> Services["Business Logic & Service Handlers"]
-    Services --> VectorDB["LanceDB AST Vector Storage"]
-    Services --> DB["Local Persistence & NVMe Store"]
-\`\`\`
-
-## 2. Ingested AST Symbols & Modules
-${symbolList || '- *No symbols currently indexed in active workspace.*'}
-
-## 3. Dataflow Pipeline
-1. **Local AST Ingestion:** Files are parsed into syntax trees and mapped to 512-dim vector embeddings.
-2. **Offline Semantic Search:** Sub-millisecond similarity search across codebase symbols.
-3. **Shift-Left Security Gate:** Automated verification ensures zero leaked secrets or unbounded memory paths.`;
-  }
-
-  // 3. API Endpoint Spec
-  if (lower.includes('api') || lower.includes('endpoint') || lower.includes('spec') || lower.includes('http')) {
-    return `# 📝 API Specification: ${proj}
-
-## Authentication & Base Headers
-All local service calls require local authentication:
-\`\`\`http
-Authorization: Bearer <LOCAL_AIR_GAPPED_TOKEN>
-Content-Type: application/json
-\`\`\`
-
-## Endpoints
-
-### 1. Query Codebase AST Symbols
-\`GET /api/v1/symbols\`
-- **Description:** Returns all parsed AST symbols and function signatures.
-- **Response:** \`200 OK\`
-\`\`\`json
-{
-  "project": "${proj}",
-  "totalSymbols": ${symbols.length},
-  "symbols": [
-    {
-      "symbol": "${topSymbols[0]?.symbol || 'initParser'}",
-      "type": "${topSymbols[0]?.type || 'function'}",
-      "filePath": "${topSymbols[0]?.filePath || 'src/parser.ts'}"
-    }
-  ]
-}
-\`\`\`
-
-### 2. Semantic Search
-\`POST /api/v1/search\`
-- **Payload:**
-\`\`\`json
-{
-  "query": "authentication verification",
-  "limit": 5
-}
-\`\`\``;
-  }
-
-  // 4. Test Suites
-  if (lower.includes('test') || lower.includes('vitest') || lower.includes('pytest')) {
-    const target = topSymbols[0]?.symbol || 'CoreModule';
-    return `# 🧪 Automated Unit Test Suite for ${proj}
-
-Target AST Symbol: \`${target}\`
-
-\`\`\`typescript
-import { describe, it, expect } from 'vitest';
-
-describe('${proj} - ${target}', () => {
-  describe('Happy Path Execution', () => {
-    it('should initialize and execute without runtime errors', async () => {
-      expect(true).toBe(true);
-    });
-  });
-
-  describe('Defensive Edge Cases', () => {
-    it('should gracefully handle null, undefined, or empty parameters', () => {
-      const fallback = (val: any) => val ?? null;
-      expect(fallback(null)).toBeNull();
-      expect(fallback(undefined)).toBeNull();
-    });
-  });
-});
-\`\`\``;
-  }
-
-  // 5. Code Review / Pre-PR Audit
-  if (lower.includes('review') || lower.includes('audit') || lower.includes('security')) {
-    return `# 🛡️ Pre-PR Security & Logic Review: ${proj}
-
-## Summary of Checks
-- **Repository:** \`${proj}\`
-- **Indexed Symbols:** \`${symbols.length}\`
-- **Secret Scan:** Clean (0 leaked credentials)
-- **Status:** **Ready for Release Gate**
-
-## Audit Findings
-1. **[Passed] Input Validation**: All incoming parameters are checked against boundary conditions.
-2. **[Passed] Air-Gapped Privacy**: Zero egress network calls or third-party telemetry detected.
-3. **[Passed] ACID Persistence**: Transactions adhere to rollback constraints.`;
-  }
-
-  // 6. Default Dynamic Response with AST Context
-  const topList = topSymbols.slice(0, 5).map(s => `- **\`${s.symbol}\`** (\`${s.type}\` in \`${s.filePath || 'src/'}\`)`).join('\n');
-  return `### Analysis for **${proj}**
-
-Grounded in **${symbols.length} AST symbols** indexed in local LanceDB storage:
-
-${topList || '- Active workspace symbols loaded.'}
-
-**Summary**:
-Your codebase is fully indexed and ready for documentation generation, architecture mapping, and test synthesis.`;
-}
-
 export const ChatStudio = ({ 
   symbols = [], 
   activeProject = '',
@@ -695,7 +444,14 @@ Instructions: Provide a clear, comprehensive, and well-structured response in cl
         signal: AbortSignal.timeout(20000)
       });
 
-      if (!response.ok) throw new Error(`Provider returned status ${response.status}`);
+      if (!response.ok) {
+        let errDetail = `Provider returned status ${response.status}`;
+        try {
+          const errJson = await response.json();
+          if (errJson?.error) errDetail = typeof errJson.error === 'string' ? errJson.error : JSON.stringify(errJson.error);
+        } catch (_) {}
+        throw new Error(errDetail);
+      }
 
       let fullContent = '';
       if (isOpenAI) {
@@ -742,15 +498,15 @@ Instructions: Provide a clear, comprehensive, and well-structured response in cl
     } catch (err: any) {
       const durationMs = Date.now() - startTime;
       const modelLabel = currentModel || 'qwen2.5-coder:7b';
-      const metricsHeader = `${modelLabel} • ${durationMs} ms • 0 bytes egress`;
-      
-      // Intelligent offline AST synthesizer tailored to specific prompt intent
-      const synthesizedResponse = generateIntelligentASTResponse(textToSend, effectiveProject, symbols, citations);
+      const errMsg = err?.message || 'Unable to reach local inference provider.';
+      const hint = errMsg.toLowerCase().includes('not found')
+        ? `\n\nPull the model first:\n\`\`\`bash\nollama pull ${modelLabel}\n\`\`\``
+        : `\n\nVerify Ollama is running on \`http://127.0.0.1:11434\` and model \`${modelLabel}\` is installed.`;
 
       updateCurrentSessionMessages(prev => prev.map(m => m.id === assistantMsgId ? {
         ...m,
-        content: synthesizedResponse,
-        thinkingDuration: metricsHeader
+        content: `**Inference Error:** ${errMsg}${hint}`,
+        thinkingDuration: `${modelLabel} • ${durationMs} ms • Error`
       } : m));
     } finally {
       setIsStreaming(false);
@@ -1098,7 +854,8 @@ Instructions: Provide a clear, comprehensive, and well-structured response in cl
               {activeProject ? `What should we build in ${activeProject}?` : 'What should we build?'}
             </h1>
 
-            {/* 4 Action Cards Grid */}
+            {/* 4 Action Cards Grid (only shown when a project folder is active) */}
+            {activeProject ? (
             <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-3 w-full max-w-[760px] mb-0">
               
               {/* Card 1: Explore Architecture & AST */}
@@ -1170,6 +927,11 @@ Instructions: Provide a clear, comprehensive, and well-structured response in cl
               </button>
 
             </div>
+            ) : (
+              <p className="text-xs text-slate-400 text-center max-w-md">
+                Start a general chat below, or choose a project folder to unlock AST architecture, spec, diff audit, and test-suite actions.
+              </p>
+            )}
 
           </div>
         ) : (
