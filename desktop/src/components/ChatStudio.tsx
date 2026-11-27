@@ -88,73 +88,88 @@ function generateIntelligentASTResponse(query: string, projectName: string, symb
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>${proj} - Interactive Documentation Viewer</title>
-  <script src="https://cdn.tailwindcss.com"></script>
-  <script>
-    tailwind.config = {
-      darkMode: 'class',
-      theme: {
-        extend: {
-          colors: {
-            brand: { 500: '#38bdf8', 600: '#0284c7' }
-          }
-        }
-      }
-    }
-  </script>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    body { background: #0B0C10; color: #f1f5f9; font-family: ui-sans-serif, system-ui, -apple-system, sans-serif; min-height: 100vh; display: flex; flex-direction: column; -webkit-font-smoothing: antialiased; }
+    .font-mono { font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; }
+    header { height: 3.5rem; border-bottom: 1px solid rgba(255,255,255,0.1); background: rgba(13,14,20,0.85); backdrop-filter: blur(12px); padding: 0 1.5rem; display: flex; align-items: center; justify-content: space-between; position: sticky; top: 0; z-index: 50; }
+    .brand { display: flex; align-items: center; gap: 0.75rem; }
+    .brand-icon { width: 2rem; height: 2rem; border-radius: 0.75rem; background: rgba(14,165,233,0.1); border: 1px solid rgba(14,165,233,0.2); display: flex; align-items: center; justify-content: center; color: #38bdf8; font-weight: 700; font-size: 0.875rem; }
+    .brand-title { font-size: 0.875rem; font-weight: 600; color: #fff; letter-spacing: 0.025em; }
+    .brand-sub { font-size: 10px; color: #94a3b8; }
+    .badges { display: flex; align-items: center; gap: 0.5rem; }
+    .badge { padding: 0.25rem 0.625rem; border-radius: 0.5rem; font-size: 0.75rem; border: 1px solid rgba(255,255,255,0.1); background: rgba(255,255,255,0.05); color: #cbd5e1; }
+    .badge-offline { border-color: rgba(16,185,129,0.2); background: rgba(16,185,129,0.1); color: #34d399; }
+    main { flex: 1; max-width: 80rem; width: 100%; margin: 0 auto; padding: 2rem 1.5rem; display: flex; flex-direction: column; gap: 2rem; }
+    .hero { background: linear-gradient(135deg, rgba(255,255,255,0.04), transparent); border: 1px solid rgba(255,255,255,0.1); border-radius: 1rem; padding: 2rem; }
+    .hero h2 { font-size: 1.5rem; font-weight: 700; color: #fff; margin-bottom: 0.5rem; }
+    .hero p { font-size: 0.875rem; color: #94a3b8; max-width: 42rem; line-height: 1.6; }
+    .card { background: #14151B; border: 1px solid rgba(255,255,255,0.1); border-radius: 1rem; overflow: hidden; box-shadow: 0 25px 50px -12px rgba(0,0,0,0.5); }
+    .card-header { padding: 1rem; border-bottom: 1px solid rgba(255,255,255,0.1); display: flex; align-items: center; justify-content: space-between; background: rgba(0,0,0,0.2); }
+    .card-title { font-size: 0.75rem; font-weight: 600; text-transform: uppercase; letter-spacing: 0.05em; color: #cbd5e1; }
+    .card-count { font-size: 0.75rem; color: #64748b; }
+    .table-wrap { overflow-x: auto; }
+    table { width: 100%; text-align: left; border-collapse: collapse; }
+    thead tr { border-bottom: 1px solid rgba(255,255,255,0.1); font-size: 11px; text-transform: uppercase; color: #64748b; background: rgba(255,255,255,0.01); }
+    th { padding: 0.625rem 1rem; }
+    td { padding: 0.75rem 1rem; font-size: 0.75rem; color: #cbd5e1; border-bottom: 1px solid rgba(255,255,255,0.05); }
+    .pill { display: inline-block; padding: 0.125rem 0.5rem; border-radius: 9999px; font-size: 10px; text-transform: uppercase; background: rgba(255,255,255,0.05); color: #cbd5e1; border: 1px solid rgba(255,255,255,0.1); }
+    footer { border-top: 1px solid rgba(255,255,255,0.05); padding: 1rem 1.5rem; text-align: center; font-size: 0.75rem; color: #64748b; }
+  </style>
 </head>
-<body class="bg-[#0B0C10] text-slate-100 font-sans min-h-screen flex flex-col antialiased">
+<body class="antialiased">
   <!-- Top Navigation Bar -->
-  <header class="h-14 border-b border-white/10 bg-[#0D0E14]/80 backdrop-blur-md px-6 flex items-center justify-between sticky top-0 z-50">
-    <div class="flex items-center gap-3">
-      <div class="w-8 h-8 rounded-xl bg-sky-500/10 border border-sky-500/20 flex items-center justify-center text-sky-400 font-bold text-sm">
+  <header>
+    <div class="brand">
+      <div class="brand-icon">
         V
       </div>
       <div>
-        <h1 class="text-sm font-semibold text-white tracking-wide">${proj} Documentation</h1>
-        <p class="text-[10px] text-slate-400 font-mono">Air-Gapped AST Codebase Specification</p>
+        <h1 class="brand-title">${proj} Documentation</h1>
+        <p class="brand-sub font-mono">Air-Gapped AST Codebase Specification</p>
       </div>
     </div>
-    <div class="flex items-center gap-2">
-      <span class="px-2.5 py-1 rounded-lg bg-white/5 border border-white/10 text-xs font-mono text-slate-300">
+    <div class="badges">
+      <span class="badge font-mono">
         ${symbols.length} Indexed Symbols
       </span>
-      <span class="px-2.5 py-1 rounded-lg bg-emerald-500/10 border border-emerald-500/20 text-xs font-mono text-emerald-400">
+      <span class="badge badge-offline font-mono">
         100% Offline
       </span>
     </div>
   </header>
 
   <!-- Main Container -->
-  <main class="flex-1 max-w-7xl w-full mx-auto p-6 md:p-8 space-y-8">
+  <main>
     
     <!-- Hero Header -->
-    <div class="bg-gradient-to-br from-white/[0.04] to-transparent border border-white/10 rounded-2xl p-6 md:p-8">
-      <h2 class="text-xl md:text-2xl font-bold text-white mb-2">System Overview & Architecture</h2>
-      <p class="text-sm text-slate-400 max-w-2xl leading-relaxed">
+    <div class="hero">
+      <h2>System Overview & Architecture</h2>
+      <p>
         Comprehensive interactive documentation generated directly from local AST syntax nodes in <strong>${proj}</strong>.
       </p>
     </div>
 
     <!-- Symbol Registry Table -->
-    <div class="bg-[#14151B] border border-white/10 rounded-2xl overflow-hidden shadow-2xl">
-      <div class="p-4 border-b border-white/10 flex items-center justify-between bg-black/20">
-        <h3 class="text-xs font-semibold uppercase tracking-wider font-mono text-slate-300">
+    <div class="card">
+      <div class="card-header">
+        <h3 class="card-title font-mono">
           Core AST Symbol Registry
         </h3>
-        <span class="text-xs text-slate-500 font-mono">Showing ${Math.min(symbols.length, 12)} symbols</span>
+        <span class="card-count font-mono">Showing ${Math.min(symbols.length, 12)} symbols</span>
       </div>
-      <div class="overflow-x-auto">
-        <table class="w-full text-left border-collapse">
+      <div class="table-wrap">
+        <table>
           <thead>
-            <tr class="border-b border-white/10 text-[11px] font-mono uppercase text-slate-500 bg-white/[0.01]">
-              <th class="py-2.5 px-4">Symbol</th>
-              <th class="py-2.5 px-4">Type</th>
-              <th class="py-2.5 px-4">File Path</th>
-              <th class="py-2.5 px-4">Description</th>
+            <tr class="font-mono">
+              <th>Symbol</th>
+              <th>Type</th>
+              <th>File Path</th>
+              <th>Description</th>
             </tr>
           </thead>
           <tbody>
-            ${symbolRows || '<tr><td colspan="4" class="p-4 text-center text-slate-500 text-xs">No symbols indexed</td></tr>'}
+            ${symbolRows || '<tr><td colspan="4" style="padding:1rem;text-align:center;color:#64748b;">No symbols indexed</td></tr>'}
           </tbody>
         </table>
       </div>
@@ -162,7 +177,7 @@ function generateIntelligentASTResponse(query: string, projectName: string, symb
 
   </main>
   
-  <footer class="border-t border-white/5 py-4 px-6 text-center text-xs text-slate-500 font-mono">
+  <footer class="font-mono">
     Generated by VaultDoc Local AST Intelligence • Zero Cloud Egress
   </footer>
 </body>

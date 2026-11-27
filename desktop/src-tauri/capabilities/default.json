@@ -41,11 +41,11 @@
     },
     {
       "identifier": "fs:allow-read",
-      "allow": [{ "path": "C:/**" }, { "path": "D:/**" }]
+      "allow": [{ "path": "$HOME/**" }, { "path": "C:/**" }, { "path": "D:/**" }]
     },
     {
       "identifier": "fs:allow-write",
-      "allow": [{ "path": "C:/**" }, { "path": "D:/**" }]
+      "allow": [{ "path": "$HOME/**" }, { "path": "C:/**" }, { "path": "D:/**" }]
     }
   ]
 }

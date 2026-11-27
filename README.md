@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="desktop/src-tauri/icons/128x128.png" alt="VaultDoc Logo" width="96" height="96" />
+  <img src="assets/logo.png" alt="VaultDoc Logo" width="112" height="112" />
 </p>
 
 <h1 align="center">VaultDoc</h1>
@@ -10,11 +10,11 @@
 
 <p align="center">
   <a href="#key-features"><img src="https://img.shields.io/badge/Architecture-Local--First%20RAG-6366f1.svg?style=flat-square" alt="Local First RAG" /></a>
-  <a href="#desktop-studios"><img src="https://img.shields.io/badge/Desktop-Tauri%202.0%20%2B%20React-00b4d8.svg?style=flat-square" alt="Tauri + React" /></a>
+  <a href="#desktop-workbench-studios"><img src="https://img.shields.io/badge/Desktop-Tauri%202.0%20%2B%20React-00b4d8.svg?style=flat-square" alt="Tauri + React" /></a>
   <a href="#cli-usage"><img src="https://img.shields.io/badge/CLI-Node.js%20%26%20TypeScript-3178c6.svg?style=flat-square" alt="TypeScript" /></a>
-  <a href="#vector-database"><img src="https://img.shields.io/badge/Vector%20DB-LanceDB%20Embedded-10b981.svg?style=flat-square" alt="LanceDB" /></a>
-  <a href="#llm-providers"><img src="https://img.shields.io/badge/Inference-Ollama%20%7C%20OpenAI%20Compatible-f59e0b.svg?style=flat-square" alt="Ollama / Cloud" /></a>
-  <a href="LICENSE"><img src="https://img.shields.io/badge/License-ISC-gray.svg?style=flat-square" alt="License" /></a>
+  <a href="#system-architecture"><img src="https://img.shields.io/badge/Vector%20DB-LanceDB%20Embedded-10b981.svg?style=flat-square" alt="LanceDB" /></a>
+  <a href="SECURITY.md"><img src="https://img.shields.io/badge/Security-Zero--Egress%20Verified-16a34a.svg?style=flat-square" alt="Zero Egress Security" /></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/License-Apache%202.0-blue.svg?style=flat-square" alt="License: Apache 2.0" /></a>
 </p>
 
 ---
@@ -134,22 +134,34 @@ vaultdoc/
 
 ---
 
-## ⚡ Quick Start
+## ⚡ Quick Start (Download Binary)
+
+Download the pre-built native desktop installer for your platform from the [GitHub Releases](../../releases/latest) page:
+
+| Platform | Installer Formats | Notes |
+| :--- | :--- | :--- |
+| **Windows** | `.exe` (NSIS) / `.msi` | Includes bundled Ollama sidecar (`127.0.0.1:11434`) |
+| **macOS** | `.dmg` (Apple Silicon & Intel) | Supports macOS 10.15+ |
+| **Linux** | `.AppImage` / `.deb` | Requires `libwebkit2gtk-4.1` on Debian/Ubuntu |
+
+For local AI inference, pull the default models once Ollama is running:
+```bash
+ollama pull nomic-embed-text
+ollama pull qwen2.5-coder:7b
+```
+
+---
+
+## 🛠️ Build from Source
 
 ### Prerequisites
 
 - **Node.js**: `v18.0.0` or higher
-- **npm** or **pnpm**
-- *(Optional for Desktop App)*: [Rust & Cargo](https://doc.rust-lang.org/cargo/getting-started/installation.html) (for building Tauri)
-- *(Optional for Local LLM)*: [Ollama](https://ollama.com/) running locally:
-  ```bash
-  ollama pull nomic-embed-text
-  ollama pull qwen2.5-coder:7b
-  ```
+- **npm**
+- *(For Desktop App)*: [Rust & Cargo](https://doc.rust-lang.org/cargo/getting-started/installation.html)
+- *(Optional for Local LLM)*: [Ollama](https://ollama.com/)
 
----
-
-### Installation
+### Setup & Build
 
 1. Clone the repository:
    ```bash
@@ -157,18 +169,18 @@ vaultdoc/
    cd vaultdoc
    ```
 
-2. Install root dependencies and build the TypeScript CLI:
+2. Install dependencies and build the CLI + Desktop Workbench:
    ```bash
    npm install
    npm run build
+   npm --prefix desktop install
    ```
 
-3. Install desktop dependencies:
+3. Build native installers (`.exe`/`.msi`, `.dmg`, `.AppImage`/`.deb`):
    ```bash
-   cd desktop
-   npm install
-   cd ..
+   npm run tauri:build
    ```
+   Installers are output to `desktop/src-tauri/target/release/bundle/`.
 
 ---
 
@@ -249,9 +261,12 @@ Installers will be generated in `desktop/src-tauri/target/release/bundle/`.
 
 ## 🔒 Security & Privacy
 
-- **Air-Gapped Operation**: With the Ollama provider enabled, no code snippets, file names, or queries leave your machine.
-- **Embedded Database**: LanceDB runs in-process with zero network footprint.
-- **Selective Scans**: Honors `.gitignore`, file-size cutoffs (1MB limit per file), and skips sensitive or binary blobs automatically.
+VaultDoc is built for **zero external network egress** in local mode. See [SECURITY.md](SECURITY.md) for full verification details:
+
+- **Loopback-Only Sidecar**: The Ollama sidecar binds strictly to `127.0.0.1:11434` (`OLLAMA_HOST=127.0.0.1:11434`).
+- **Tauri CSP & Zero Telemetry**: WebView network connections are restricted by Content Security Policy, with zero analytics or telemetry.
+- **Offline AST + Embedded Vector DB**: Tree-sitter `.wasm` grammars and `@lancedb/lancedb` run 100% locally on disk.
+- **Selective Scans**: Honors `.gitignore`, file-size cutoffs (1MB limit per file), and skips binary blobs automatically.
 
 ---
 
@@ -269,4 +284,4 @@ Contributions, feature requests, and issue reports are welcome!
 
 ## 📄 License
 
-This project is licensed under the **ISC License**. See the [LICENSE](LICENSE) file for details.
+This project is licensed under the **Apache License 2.0**. See the [LICENSE](LICENSE) file for details.

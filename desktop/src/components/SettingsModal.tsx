@@ -300,7 +300,7 @@ export const SettingsModal: React.FC<SettingsProps> = ({
 
   // Vector & AST State
   const [embeddingModel, setEmbeddingModel] = useState<string>('nomic-embed-text');
-  const [vectorCachePath] = useState<string>('C:\\Users\\armaa\\.vaultdoc\\lancedb');
+  const [vectorCachePath] = useState<string>('~/.vaultdoc/lancedb');
   const [isReindexing, setIsReindexing] = useState<boolean>(false);
   const [isClearingCache, setIsClearingCache] = useState<boolean>(false);
   const [astLanguages, setAstLanguages] = useState<Record<string, boolean>>({

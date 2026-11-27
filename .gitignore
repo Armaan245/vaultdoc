@@ -2,6 +2,8 @@ node_modules/
 dist/
 dist_desktop/
 .env
+.vscode/
+vaultdoc-ast.json
 *.exe
 resources/bin/*.exe
 desktop/src-tauri/binaries/*.exe

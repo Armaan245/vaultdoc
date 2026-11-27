@@ -1,0 +1,114 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - 'v*'
+
+permissions:
+  contents: write
+
+jobs:
+  publish-tauri:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - platform: windows-latest
+            args: ''
+            ollama_url: https://github.com/ollama/ollama/releases/latest/download/ollama-windows-amd64.zip
+            sidecar_name: ollama-x86_64-pc-windows-msvc.exe
+            os_type: windows
+          - platform: macos-latest
+            args: '--target aarch64-apple-darwin'
+            ollama_url: https://github.com/ollama/ollama/releases/latest/download/ollama-darwin.tgz
+            sidecar_name: ollama-aarch64-apple-darwin
+            os_type: macos
+          - platform: macos-latest
+            args: '--target x86_64-apple-darwin'
+            ollama_url: https://github.com/ollama/ollama/releases/latest/download/ollama-darwin.tgz
+            sidecar_name: ollama-x86_64-apple-darwin
+            os_type: macos
+          - platform: ubuntu-22.04
+            args: ''
+            ollama_url: https://github.com/ollama/ollama/releases/latest/download/ollama-linux-amd64.tgz
+            sidecar_name: ollama-x86_64-unknown-linux-gnu
+            os_type: linux
+
+    runs-on: ${{ matrix.platform }}
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+
+      - name: Install Rust stable
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.platform == 'macos-latest' && 'aarch64-apple-darwin,x86_64-apple-darwin' || '' }}
+
+      - name: Rust cache
+        uses: swatinem/rust-cache@v2
+        with:
+          workspaces: desktop/src-tauri
+
+      - name: Install Linux dependencies
+        if: matrix.os_type == 'linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev patchelf
+
+      - name: Install dependencies and build CLI
+        run: |
+          npm ci
+          npm run build
+          npm --prefix desktop ci
+
+      - name: Fetch Ollama sidecar (Windows)
+        if: matrix.os_type == 'windows'
+        shell: pwsh
+        run: |
+          Invoke-WebRequest -Uri "${{ matrix.ollama_url }}" -OutFile ollama.zip
+          Expand-Archive -Path ollama.zip -DestinationPath ollama_tmp -Force
+          Move-Item -Path "ollama_tmp/ollama.exe" -Destination "desktop/src-tauri/binaries/${{ matrix.sidecar_name }}" -Force
+          Remove-Item -Recurse -Force ollama.zip, ollama_tmp
+
+      - name: Fetch Ollama sidecar (macOS)
+        if: matrix.os_type == 'macos'
+        run: |
+          curl -fsSL "${{ matrix.ollama_url }}" -o ollama.tgz
+          mkdir -p ollama_tmp
+          tar -xzf ollama.tgz -C ollama_tmp
+          mv ollama_tmp/ollama "desktop/src-tauri/binaries/${{ matrix.sidecar_name }}"
+          chmod +x "desktop/src-tauri/binaries/${{ matrix.sidecar_name }}"
+          rm -rf ollama.tgz ollama_tmp
+
+      - name: Fetch Ollama sidecar (Linux)
+        if: matrix.os_type == 'linux'
+        run: |
+          curl -fsSL "${{ matrix.ollama_url }}" -o ollama.tgz
+          mkdir -p ollama_tmp
+          tar -xzf ollama.tgz -C ollama_tmp
+          mv ollama_tmp/bin/ollama "desktop/src-tauri/binaries/${{ matrix.sidecar_name }}"
+          chmod +x "desktop/src-tauri/binaries/${{ matrix.sidecar_name }}"
+          rm -rf ollama.tgz ollama_tmp
+
+      - name: Build & publish Tauri installers
+        uses: tauri-apps/tauri-action@v0
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        with:
+          projectPath: desktop
+          tauriScript: npm run tauri
+          args: ${{ matrix.args }}
+          tagName: ${{ github.ref_name }}
+          releaseName: 'VaultDoc ${{ github.ref_name }}'
+          releaseBody: 'See the assets below to download the VaultDoc installer for your platform.'
+          releaseDraft: true
+          prerelease: false
+

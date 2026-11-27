@@ -1,7 +1,7 @@
 {
   "name": "desktop",
   "private": true,
-  "version": "0.0.0",
+  "version": "1.0.0",
   "type": "module",
   "scripts": {
     "dev": "vite",
@@ -9,8 +9,7 @@
     "lint": "oxlint",
     "preview": "vite preview",
     "tauri": "tauri",
-    "tauri:build": "npm run build && tauri build",
-    "build:desktop": "npm run build && electron-builder --config ../electron-builder.yml"
+    "tauri:build": "npm run build && tauri build"
   },
   "dependencies": {
     "@tailwindcss/vite": "^4.3.3",
