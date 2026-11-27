@@ -144,6 +144,8 @@ Download the pre-built native desktop installer for your platform from the [GitH
 | **macOS** | `.dmg` (Apple Silicon & Intel) | Supports macOS 10.15+ |
 | **Linux** | `.AppImage` / `.deb` | Requires `libwebkit2gtk-4.1` on Debian/Ubuntu |
 
+> **First-Launch Note:** Because open-source release binaries are currently unsigned, Windows SmartScreen may show *"Windows protected your PC"* (**More info → Run anyway**) and macOS Gatekeeper may require **Right-click → Open** on first launch.
+
 For local AI inference, pull the default models once Ollama is running:
 ```bash
 ollama pull nomic-embed-text
