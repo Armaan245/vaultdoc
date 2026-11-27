@@ -31,7 +31,7 @@ jobs:
             os_type: macos
           - platform: ubuntu-22.04
             args: ''
-            ollama_url: https://github.com/ollama/ollama/releases/latest/download/ollama-linux-amd64.tgz
+            ollama_url: https://github.com/ollama/ollama/releases/latest/download/ollama-linux-amd64.tar.zst
             sidecar_name: ollama-x86_64-unknown-linux-gnu
             os_type: linux
 
@@ -61,7 +61,7 @@ jobs:
         if: matrix.os_type == 'linux'
         run: |
           sudo apt-get update
-          sudo apt-get install -y libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev patchelf
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev patchelf zstd
 
       - name: Install dependencies and build CLI
         run: |
@@ -91,12 +91,13 @@ jobs:
       - name: Fetch Ollama sidecar (Linux)
         if: matrix.os_type == 'linux'
         run: |
-          curl -fsSL "${{ matrix.ollama_url }}" -o ollama.tgz
+          curl -fsSL "${{ matrix.ollama_url }}" -o ollama.tar.zst
           mkdir -p ollama_tmp
-          tar -xzf ollama.tgz -C ollama_tmp
-          mv ollama_tmp/bin/ollama "desktop/src-tauri/binaries/${{ matrix.sidecar_name }}"
+          tar --use-compress-program=zstd -xf ollama.tar.zst -C ollama_tmp
+          OLLAMA_BIN="$(find ollama_tmp -type f -name ollama | head -n 1)"
+          mv "$OLLAMA_BIN" "desktop/src-tauri/binaries/${{ matrix.sidecar_name }}"
           chmod +x "desktop/src-tauri/binaries/${{ matrix.sidecar_name }}"
-          rm -rf ollama.tgz ollama_tmp
+          rm -rf ollama.tar.zst ollama_tmp
 
       - name: Build & publish Tauri installers
         uses: tauri-apps/tauri-action@v0
