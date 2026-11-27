@@ -255,49 +255,12 @@ export function saveStoredActiveSessionId(id: string | null) {
   }
 }
 
-export function generateSessionTitle(prompt: string, existingCount: number = 0): string {
-  const trimmed = prompt.trim();
-  if (!trimmed) return 'Codebase Session';
-  
-  const lower = trimmed.toLowerCase();
+export function generateSessionTitle(prompt: string, _existingCount: number = 0): string {
+  const singleLine = prompt.replace(/\s+/g, ' ').trim();
+  if (!singleLine) return 'New Chat';
 
-  // Distinctive VaultDoc intent-aware title generation
-  if (/^(hi|hello|hey|greetings|help|who are you)/i.test(lower)) {
-    const titles = [
-      'AST Workspace Overview',
-      'Codebase Ingestion Q&A',
-      'Architecture Discovery',
-      'Symbol Flow Inspection',
-      'Local Engine Health Check'
-    ];
-    const index = existingCount % titles.length;
-    const suffix = existingCount >= titles.length ? ` #${Math.floor(existingCount / titles.length) + 1}` : '';
-    return `${titles[index]}${suffix}`;
+  if (singleLine.length <= 42) {
+    return singleLine;
   }
-
-  if (lower.includes('auth') || lower.includes('token') || lower.includes('jwt')) {
-    return 'Inspect: Auth Flow & Middleware';
-  }
-  if (lower.includes('order') || lower.includes('router') || lower.includes('route')) {
-    return 'Inspect: OrderRouter Endpoints';
-  }
-  if (lower.includes('diff') || lower.includes('git') || lower.includes('pr') || lower.includes('review')) {
-    return 'Audit: Pre-PR Shift-Left Diff';
-  }
-  if (lower.includes('test') || lower.includes('vitest') || lower.includes('pytest')) {
-    return 'Generate: Function Test Suites';
-  }
-  if (lower.includes('spec') || lower.includes('doc') || lower.includes('markdown')) {
-    return 'Synthesize: AST Ticket Spec';
-  }
-  if (lower.includes('arch') || lower.includes('schema') || lower.includes('database')) {
-    return 'Analyze: Architecture Data Flow';
-  }
-
-  // Clean custom prompt snippet
-  const cleaned = trimmed.replace(/[^\w\s-]/g, '').replace(/\s+/g, ' ');
-  if (cleaned.length <= 30) {
-    return cleaned.charAt(0).toUpperCase() + cleaned.slice(1);
-  }
-  return cleaned.slice(0, 28).trim() + '...';
+  return singleLine.slice(0, 39).trimEnd() + '...';
 }

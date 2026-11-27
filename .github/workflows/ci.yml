@@ -45,3 +45,4 @@ jobs:
 
       - name: Check Tauri Rust crate
         run: cargo check --manifest-path desktop/src-tauri/Cargo.toml
+

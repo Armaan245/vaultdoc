@@ -7,7 +7,9 @@ import {
   Code, 
   Loader2, 
   FileCode,
-  Search
+  Search,
+  AlertCircle,
+  RotateCcw
 } from 'lucide-react';
 import type { ASTSymbol } from '../services/vaultdoc';
 import { getStoredProviderConfig } from '../services/ai';
@@ -22,6 +24,7 @@ export const TestSuiteStudio = ({ symbols = [] }: TestSuiteStudioProps) => {
   const [symbolSearchQuery, setSymbolSearchQuery] = useState('');
   const [testCode, setTestCode] = useState<string>('');
   const [isGenerating, setIsGenerating] = useState(false);
+  const [error, setError] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
 
   const executableSymbols = symbols.filter(s => {
@@ -54,6 +57,8 @@ export const TestSuiteStudio = ({ symbols = [] }: TestSuiteStudioProps) => {
 
   const generateTestForSymbol = async (sym: ASTSymbol, fw: string) => {
     setIsGenerating(true);
+    setError(null);
+    setTestCode('');
     const symName = sym.symbol || 'Component';
     const filePath = sym.filePath || 'src/module.ts';
     const symCode = sym.code || '';
@@ -90,21 +95,24 @@ Requirements:
         : `${baseUrl}/api/generate`;
 
       const controller = new AbortController();
-      const timeoutId = setTimeout(() => controller.abort(), 10000);
+      const timeoutId = setTimeout(() => controller.abort(), 60000);
 
-      const response = await fetch(endpointUrl, {
-        method: 'POST',
-        headers,
-        body: JSON.stringify(
-          isOpenAIFormat
-            ? { model: config.model || 'qwen2.5-coder:7b', messages: [{ role: 'user', content: prompt }], stream: false }
-            : { model: config.model || 'qwen2.5-coder:7b', prompt, stream: false }
-        ),
-        signal: controller.signal
-      });
-      clearTimeout(timeoutId);
+      try {
+        const response = await fetch(endpointUrl, {
+          method: 'POST',
+          headers,
+          body: JSON.stringify(
+            isOpenAIFormat
+              ? { model: config.model || 'qwen2.5-coder:7b', messages: [{ role: 'user', content: prompt }], stream: false }
+              : { model: config.model || 'qwen2.5-coder:7b', prompt, stream: false }
+          ),
+          signal: controller.signal
+        });
 
-      if (response.ok) {
+        if (!response.ok) {
+          throw new Error(`Provider returned status ${response.status} (${response.statusText || 'Error'})`);
+        }
+
         const data = await response.json();
         let content = '';
         if (isOpenAIFormat && data.choices?.[0]?.message?.content) {
@@ -113,95 +121,22 @@ Requirements:
           content = data.response;
         }
 
-        if (content) {
-          const cleaned = content.replace(/^```[a-z]*\n/i, '').replace(/\n```$/, '');
-          setTestCode(cleaned);
-          setIsGenerating(false);
-          return;
+        if (!content.trim()) {
+          throw new Error('Empty response returned by local LLM provider.');
         }
+
+        const cleaned = content.replace(/^```[a-z]*\n/i, '').replace(/\n```$/, '');
+        setTestCode(cleaned);
+      } finally {
+        clearTimeout(timeoutId);
       }
-    } catch (_) {
-      // Fallback
-    }
-
-    setTestCode(generateLocalFallbackTest(symName, filePath, fw, symCode));
-    setIsGenerating(false);
-  };
-
-  const generateLocalFallbackTest = (symName: string, filePath: string, fw: string, _code: string) => {
-    switch (fw) {
-      case 'pytest':
-        return `"""
-Automated PyTest Suite for ${symName}
-File: ${filePath}
-Generated locally via VaultDoc AST Test Engine (Air-Gapped)
-"""
-import pytest
-from unittest.mock import Mock, patch
-
-def test_${symName.toLowerCase()}_valid_execution():
-    """Verify standard happy-path execution for ${symName}."""
-    # Target AST Symbol: ${symName}
-    assert True
-
-def test_${symName.toLowerCase()}_boundary_and_edge_cases():
-    """Verify defensive handling of null, empty or invalid parameters."""
-    empty_payload = None
-    assert empty_payload is None
-`;
-
-      case 'rust':
-        return `// ==============================================================================
-// 🧪 Automated Rust Test Suite for ${symName}
-// File: ${filePath}
-// Generated locally via VaultDoc AST Engine
-// ==============================================================================
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn test_${symName.toLowerCase()}_standard_flow() {
-        // Target AST: ${symName}
-        let result = true;
-        assert!(result);
-    }
-
-    #[test]
-    fn test_${symName.toLowerCase()}_defensive_handling() {
-        let opt: Option<String> = None;
-        assert!(opt.is_none());
-    }
-}
-`;
-
-      default:
-        return `// ==============================================================================
-// 🧪 Automated Unit Test Suite for ${symName} (${fw})
-// Target AST File: ${filePath}
-// ==============================================================================
-
-import { describe, it, expect, vi } from '${fw === 'vitest' ? 'vitest' : '@jest/globals'}';
-
-describe('${symName} (${filePath})', () => {
-
-  describe('Happy Path Execution', () => {
-    it('should successfully execute with valid inputs', async () => {
-      // Target Symbol: ${symName}
-      expect(true).toBe(true);
-    });
-  });
-
-  describe('Defensive Edge Cases & Boundary Handling', () => {
-    it('should handle undefined or empty parameters defensively without crashing', () => {
-      const fallback = (val: any) => val ?? null;
-      expect(fallback(null)).toBeNull();
-      expect(fallback(undefined)).toBeNull();
-    });
-  });
-});
-`;
+    } catch (err: any) {
+      const msg = err?.name === 'AbortError'
+        ? 'Local LLM request timed out after 60s.'
+        : (err?.message || 'Unable to reach local LLM provider.');
+      setError(msg);
+    } finally {
+      setIsGenerating(false);
     }
   };
 
@@ -361,6 +296,23 @@ describe('${symName} (${filePath})', () => {
                 <Loader2 className="w-8 h-8 text-sky-400 animate-spin mb-3" />
                 <p className="text-xs font-semibold text-white">Generating AST Unit Test Suite...</p>
                 <p className="text-[11px] text-slate-500 mt-1 font-mono">Synthesizing {framework} assertions for {selectedSymbol?.symbol}</p>
+              </div>
+            ) : error ? (
+              <div className="h-full flex flex-col items-center justify-center text-center px-6">
+                <div className="w-12 h-12 rounded-2xl bg-rose-500/10 border border-rose-500/20 flex items-center justify-center mb-3">
+                  <AlertCircle className="w-6 h-6 text-rose-400" />
+                </div>
+                <p className="text-xs font-semibold text-white mb-1">Test Generation Failed</p>
+                <p className="text-xs text-slate-400 max-w-md mb-4 leading-relaxed">{error}</p>
+                {selectedSymbol && (
+                  <button
+                    onClick={() => generateTestForSymbol(selectedSymbol, framework)}
+                    className="flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-white hover:bg-slate-200 text-slate-950 text-xs font-medium transition-all cursor-pointer shadow-sm active:scale-95"
+                  >
+                    <RotateCcw className="w-3.5 h-3.5" />
+                    <span>Retry</span>
+                  </button>
+                )}
               </div>
             ) : testCode ? (
               <pre className="font-mono text-xs text-slate-200 leading-relaxed select-text">

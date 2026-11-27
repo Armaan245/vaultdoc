@@ -185,12 +185,32 @@ export async function runPreFlightAudit(
   }
 
   // 3. Try to generate additional AI insights if LLM is online
+  let generatedTests = '';
   try {
     const config = getStoredProviderConfig();
     const baseUrl = config.baseUrl.replace(/\/$/, '');
-    const diffSummary = fileDiffs.map(f => `File: ${f.filePath} (+${f.addedCount}, -${f.deletedCount})\n${f.rawDiff.slice(0, 400)}`).join('\n\n');
+    const diffSummary = fileDiffs.map(f => `File: ${f.filePath} (+${f.addedCount}, -${f.deletedCount})\n${f.rawDiff.slice(0, 600)}`).join('\n\n');
 
-    const prompt = `Perform a shift-left security and logic review of the following local git diffs:\n\n${diffSummary}\n\nIdentify any subtle security vulnerabilities, null dereference risks, or missing test cases.`;
+    const prompt = `Perform a shift-left security and logic review of the following local git diffs:
+
+${diffSummary}
+
+Return ONLY valid JSON with this exact shape (no markdown commentary outside JSON):
+{
+  "findings": [
+    {
+      "category": "Security" | "Logic" | "Testing",
+      "severity": "Critical" | "Warning" | "Info",
+      "file": "path/to/file",
+      "line": 1,
+      "symbol": "symbolName",
+      "rationale": "Clear explanation of the bug or vulnerability",
+      "confidence": 85,
+      "fixSuggestion": "Concrete fix recommendation"
+    }
+  ],
+  "generatedTests": "Optional unit test code for the modified diff, or empty string if not applicable"
+}`;
 
     const headers: Record<string, string> = { 'Content-Type': 'application/json' };
     if (config.apiKey && config.apiKey.trim().length > 0) {
@@ -204,17 +224,66 @@ export async function runPreFlightAudit(
       ? (baseUrl.endsWith('/v1') ? `${baseUrl}/chat/completions` : `${baseUrl}/v1/chat/completions`)
       : `${baseUrl}/api/generate`;
 
-    await fetch(endpointUrl, {
-      method: 'POST',
-      headers,
-      body: JSON.stringify(
-        isOpenAIFormat
-          ? { model: config.model, messages: [{ role: 'user', content: prompt }], stream: false }
-          : { model: config.model, prompt, stream: false }
-      )
-    });
+    const controller = new AbortController();
+    const timeoutId = setTimeout(() => controller.abort(), 45000);
+
+    try {
+      const res = await fetch(endpointUrl, {
+        method: 'POST',
+        headers,
+        body: JSON.stringify(
+          isOpenAIFormat
+            ? { model: config.model, messages: [{ role: 'user', content: prompt }], stream: false }
+            : { model: config.model, prompt, stream: false }
+        ),
+        signal: controller.signal
+      });
+
+      if (res.ok) {
+        const data = await res.json();
+        const rawText: string = isOpenAIFormat
+          ? (data.choices?.[0]?.message?.content || '')
+          : (data.response || '');
+
+        if (rawText.trim()) {
+          const jsonMatch = rawText.match(/\{[\s\S]*\}/);
+          if (jsonMatch) {
+            const parsed = JSON.parse(jsonMatch[0]);
+            if (Array.isArray(parsed.findings)) {
+              for (const item of parsed.findings) {
+                if (!item || typeof item.rationale !== 'string') continue;
+                const category: AuditCategory =
+                  item.category === 'Security' || item.category === 'Logic' || item.category === 'Testing'
+                    ? item.category
+                    : 'Logic';
+                const severity: AuditSeverity =
+                  item.severity === 'Critical' || item.severity === 'Warning' || item.severity === 'Info'
+                    ? item.severity
+                    : 'Warning';
+                findings.push({
+                  id: `llm-${Date.now()}-${findings.length}`,
+                  category,
+                  severity,
+                  file: typeof item.file === 'string' && item.file ? item.file : (fileDiffs[0]?.filePath || 'unknown'),
+                  line: typeof item.line === 'number' && item.line > 0 ? item.line : 1,
+                  symbol: typeof item.symbol === 'string' ? item.symbol : undefined,
+                  rationale: item.rationale,
+                  confidence: typeof item.confidence === 'number' ? Math.max(0, Math.min(100, item.confidence)) : 80,
+                  fixSuggestion: typeof item.fixSuggestion === 'string' ? item.fixSuggestion : undefined
+                });
+              }
+            }
+            if (typeof parsed.generatedTests === 'string' && parsed.generatedTests.trim()) {
+              generatedTests = parsed.generatedTests.trim();
+            }
+          }
+        }
+      }
+    } finally {
+      clearTimeout(timeoutId);
+    }
   } catch (e) {
-    // Fallback to heuristic findings
+    // Fallback to static diff findings when local LLM is offline or returns non-JSON
   }
 
   onProgress?.('Auditing complete. Generated structured finding models.');
@@ -222,28 +291,6 @@ export async function runPreFlightAudit(
   const criticalCount = findings.filter(f => f.severity === 'Critical').length;
   const warningCount = findings.filter(f => f.severity === 'Warning').length;
   const infoCount = findings.filter(f => f.severity === 'Info').length;
-
-  const modifiedSymbols = Array.from(new Set(findings.map(f => f.symbol).filter(Boolean)));
-  const generatedTests = `// ==============================================================================
-// 🧪 Automated Shift-Left Test Suite (Generated by VaultDoc Local Auditor)
-// Target: Modified Diff Chunks in ${fileDiffs.map(f => f.filePath.split(/[/\\]/).pop()).join(', ')}
-// ==============================================================================
-
-import { describe, it, expect } from 'vitest';
-
-describe('Shift-Left Pre-PR Security & Edge Case Audit Suite', () => {
-${modifiedSymbols.map(sym => `
-  describe('${sym}', () => {
-    it('should verify defensive execution on valid inputs', async () => {
-      expect(true).toBe(true);
-    });
-
-    it('should reject malformed or unauthorized parameters gracefully', async () => {
-      expect(true).toBe(true);
-    });
-  });`).join('\n')}
-});
-`;
 
   return {
     summary: {

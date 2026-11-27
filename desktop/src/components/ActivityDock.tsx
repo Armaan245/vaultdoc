@@ -95,6 +95,14 @@ export const ActivityDock = ({
   const [editingSessionId, setEditingSessionId] = useState<string | null>(null);
   const [editingTitle, setEditingTitle] = useState<string>('');
   const [toastMessage, setToastMessage] = useState<string | null>(null);
+  const [dragState, setDragState] = useState<{ sessionId: string; title: string; x: number; y: number } | null>(null);
+  const [dragOverProjectId, setDragOverProjectId] = useState<string | null>(null);
+  const [dragOverRecents, setDragOverRecents] = useState<boolean>(false);
+
+  const pointerDragRef = useRef<{ sessionId: string; title: string; startX: number; startY: number; active: boolean } | null>(null);
+  const suppressClickRef = useRef<boolean>(false);
+  const sessionsRef = useRef(sessions);
+  sessionsRef.current = sessions;
 
   const effectiveProjects = useMemo(() => {
     const map = new Map<string, { id: string; name: string; path?: string }>();
@@ -108,6 +116,107 @@ export const ActivityDock = ({
     }
     return Array.from(map.values());
   }, [projects, activeProject]);
+
+  const effectiveProjectsRef = useRef(effectiveProjects);
+  effectiveProjectsRef.current = effectiveProjects;
+
+  useEffect(() => {
+    const handlePointerMove = (e: PointerEvent) => {
+      const drag = pointerDragRef.current;
+      if (!drag) return;
+
+      if (!drag.active) {
+        const dist = Math.hypot(e.clientX - drag.startX, e.clientY - drag.startY);
+        if (dist < 6) return;
+        drag.active = true;
+      }
+
+      setDragState({
+        sessionId: drag.sessionId,
+        title: drag.title,
+        x: e.clientX,
+        y: e.clientY
+      });
+
+      const elements = document.elementsFromPoint(e.clientX, e.clientY);
+      let foundProjId: string | null = null;
+      let foundRecents = false;
+
+      for (const el of elements) {
+        if (el instanceof HTMLElement) {
+          if (el.dataset.dropProjectId) {
+            foundProjId = el.dataset.dropProjectId;
+            break;
+          }
+          if (el.dataset.dropRecents === 'true') {
+            foundRecents = true;
+            break;
+          }
+        }
+      }
+
+      setDragOverProjectId(foundProjId);
+      setDragOverRecents(foundRecents);
+    };
+
+    const handlePointerUp = (e: PointerEvent) => {
+      const drag = pointerDragRef.current;
+      if (!drag) return;
+      pointerDragRef.current = null;
+
+      if (drag.active) {
+        suppressClickRef.current = true;
+        setTimeout(() => {
+          suppressClickRef.current = false;
+        }, 60);
+
+        const elements = document.elementsFromPoint(e.clientX, e.clientY);
+        let targetProjId: string | null = null;
+        let targetRecents = false;
+
+        for (const el of elements) {
+          if (el instanceof HTMLElement) {
+            if (el.dataset.dropProjectId) {
+              targetProjId = el.dataset.dropProjectId;
+              break;
+            }
+            if (el.dataset.dropRecents === 'true') {
+              targetRecents = true;
+              break;
+            }
+          }
+        }
+
+        const targetSession = sessionsRef.current.find(s => s.id === drag.sessionId);
+        if (targetSession && targetProjId) {
+          if (targetSession.projectId !== targetProjId) {
+            const proj = effectiveProjectsRef.current.find(p => p.id === targetProjId);
+            moveChatSessionToProject(drag.sessionId, targetProjId);
+            setExpandedProjects(prev => new Set(prev).add(targetProjId!));
+            showToast(`Moved "${targetSession.title}" to ${proj?.name || targetProjId}`);
+          }
+        } else if (targetSession && targetRecents) {
+          if (targetSession.projectId && targetSession.projectId !== 'general') {
+            moveChatSessionToProject(drag.sessionId, '');
+            showToast(`Moved "${targetSession.title}" to Recents`);
+          }
+        }
+      }
+
+      setDragState(null);
+      setDragOverProjectId(null);
+      setDragOverRecents(false);
+    };
+
+    window.addEventListener('pointermove', handlePointerMove);
+    window.addEventListener('pointerup', handlePointerUp);
+    window.addEventListener('pointercancel', handlePointerUp);
+    return () => {
+      window.removeEventListener('pointermove', handlePointerMove);
+      window.removeEventListener('pointerup', handlePointerUp);
+      window.removeEventListener('pointercancel', handlePointerUp);
+    };
+  }, []);
 
   const helpMenuRef = useRef<HTMLDivElement>(null);
   const profileMenuRef = useRef<HTMLDivElement>(null);
@@ -380,7 +489,11 @@ export const ActivityDock = ({
                 const isExpanded = expandedProjects.has(proj.id);
 
                 return (
-                  <div key={proj.id} className="space-y-0.5">
+                  <div
+                    key={proj.id}
+                    data-drop-project-id={proj.id}
+                    className="space-y-0.5"
+                  >
                     {/* Project Folder Row */}
                     <button
                       type="button"
@@ -397,9 +510,11 @@ export const ActivityDock = ({
                         });
                       }}
                       className={`w-full px-2 py-1.5 rounded-lg flex items-center gap-2 text-left transition-all cursor-pointer group select-none ${
-                        isProjectSelected 
-                          ? 'text-white bg-white/[0.08] font-medium shadow-sm' 
-                          : 'text-slate-400 hover:text-white hover:bg-white/[0.04]'
+                        dragOverProjectId === proj.id
+                          ? 'ring-1 ring-sky-400/70 bg-sky-500/15 text-white font-medium shadow-sm'
+                          : isProjectSelected 
+                            ? 'text-white bg-white/[0.08] font-medium shadow-sm' 
+                            : 'text-slate-400 hover:text-white hover:bg-white/[0.04]'
                       }`}
                     >
                       {isExpanded ? (
@@ -454,7 +569,18 @@ export const ActivityDock = ({
                             <button
                               key={session.id}
                               type="button"
+                              onPointerDown={(e) => {
+                                if (e.button !== 0) return;
+                                pointerDragRef.current = {
+                                  sessionId: session.id,
+                                  title: session.title,
+                                  startX: e.clientX,
+                                  startY: e.clientY,
+                                  active: false
+                                };
+                              }}
                               onClick={() => {
+                                if (suppressClickRef.current) return;
                                 onSelectProject?.(proj.id);
                                 handleSelectSession(session.id);
                               }}
@@ -498,7 +624,12 @@ export const ActivityDock = ({
         </div>
 
         {/* Recents Section (General / Unassigned Chats) */}
-        <div className="px-3 mt-6">
+        <div
+          data-drop-recents="true"
+          className={`px-3 mt-6 rounded-xl transition-colors ${
+            dragOverRecents ? 'ring-1 ring-sky-400/60 bg-sky-500/10 py-1.5' : ''
+          }`}
+        >
           <div className="text-[11px] font-medium text-slate-400 mb-2 flex items-center justify-between">
             <span>Recents</span>
             {sessions.filter(s => (!s.projectId || s.projectId === 'general' || s.projectId === '') && s.isPinned && !s.isArchived).length > 0 && (
@@ -543,7 +674,20 @@ export const ActivityDock = ({
                   <button
                     key={session.id}
                     type="button"
-                    onClick={() => handleSelectSession(session.id)}
+                    onPointerDown={(e) => {
+                      if (e.button !== 0) return;
+                      pointerDragRef.current = {
+                        sessionId: session.id,
+                        title: session.title,
+                        startX: e.clientX,
+                        startY: e.clientY,
+                        active: false
+                      };
+                    }}
+                    onClick={() => {
+                      if (suppressClickRef.current) return;
+                      handleSelectSession(session.id);
+                    }}
                     onContextMenu={(e) => {
                       e.preventDefault();
                       e.stopPropagation();
@@ -959,6 +1103,16 @@ export const ActivityDock = ({
             <Trash2 size={13} className="text-red-400/80 group-hover:text-red-400" />
             <span>Delete chat</span>
           </button>
+        </div>
+      )}
+
+      {/* Floating Drag Preview Pill */}
+      {dragState && (
+        <div
+          className="fixed pointer-events-none z-[9999] px-2.5 py-1 rounded-lg bg-[#1e1e26]/95 border border-sky-400/50 text-white text-xs shadow-2xl max-w-[200px] truncate"
+          style={{ left: dragState.x + 12, top: dragState.y + 12 }}
+        >
+          {dragState.title}
         </div>
       )}
 

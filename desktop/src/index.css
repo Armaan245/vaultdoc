@@ -301,18 +301,44 @@
 @media print {
   @page {
     size: A4 portrait;
-    margin: 20mm 14mm 14mm 14mm;
+    margin: 16mm;
   }
 
-  /* Reset layout constraints to allow multi-page printing */
-  body, #root, .flex, .flex-col, .h-screen, .w-screen, .overflow-hidden, .flex-1, .overflow-y-auto {
+  /* Hide all non-transcript UI chrome */
+  .no-print, nav, aside, button, [role="menu"], form {
+    display: none !important;
+  }
+
+  /* Reset layout constraints to allow multi-page printing without trailing blank pages */
+  html, body, #root, .flex, .flex-col, .h-screen, .w-screen, .min-h-full, .overflow-hidden, .flex-1, .overflow-y-auto {
     height: auto !important;
+    min-height: 0 !important;
     width: auto !important;
     overflow: visible !important;
     display: block !important;
     position: static !important;
     background: white !important;
     color: black !important;
+  }
+
+  /* Prevent code blocks and tables from splitting awkwardly across pages */
+  pre, pre code, blockquote, table {
+    break-inside: avoid !important;
+    page-break-inside: avoid !important;
+  }
+
+  pre {
+    background: #f8fafc !important;
+    color: #0f172a !important;
+    border: 1px solid #cbd5e1 !important;
+    white-space: pre-wrap !important;
+    word-break: break-word !important;
+    padding: 10px 12px !important;
+    border-radius: 6px !important;
+  }
+
+  code {
+    color: #0f172a !important;
   }
 
   /* Force background colors to print */

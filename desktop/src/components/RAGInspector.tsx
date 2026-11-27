@@ -230,7 +230,7 @@ export const RAGInspector = ({ chunks, focusedTarget, isOpen = true, onClose }: 
         </div>
         
         <p className="text-[11px] text-slate-500 mb-3">
-          {isGlobalSearch ? 'LanceDB Global Vector Similarity Index' : 'Ingested AST Chunks (512-dim Cosine)'}
+          {isGlobalSearch ? 'Local AST Symbol Search Index' : 'Matched AST Symbol Chunks'}
         </p>
 
         {/* Instant Search Bar Input */}
@@ -259,7 +259,7 @@ export const RAGInspector = ({ chunks, focusedTarget, isOpen = true, onClose }: 
             <div className="flex items-center justify-between px-1">
               <span className="inline-flex items-center gap-1.5 text-[10px] font-medium px-2 py-0.5 rounded-md bg-white/5 text-slate-300 border border-white/10">
                 <Sparkles className="w-3 h-3 text-slate-400" />
-                Global Vector Search
+                Local AST Symbol Search
               </span>
               {isSearching && (
                 <span className="text-[10px] text-slate-400 flex items-center gap-1">
@@ -276,7 +276,7 @@ export const RAGInspector = ({ chunks, focusedTarget, isOpen = true, onClose }: 
         {isSearching ? (
           <div className="p-8 text-center text-xs text-slate-400 flex flex-col items-center gap-2">
             <Loader2 className="w-5 h-5 animate-spin text-slate-400" />
-            <span>Querying LanceDB cosine vector embeddings...</span>
+            <span>Searching Local AST Symbol Index...</span>
           </div>
         ) : displayChunks.length === 0 ? (
           <div className="p-6 text-xs text-slate-400 text-center mt-8">
@@ -284,7 +284,7 @@ export const RAGInspector = ({ chunks, focusedTarget, isOpen = true, onClose }: 
             {isGlobalSearch ? (
               `No global chunks found matching "${searchQuery}"`
             ) : chunks.length === 0 ? (
-              'No chunks retrieved yet. Select a preset, click an Architecture node, or type >=3 characters to query LanceDB.'
+              'No chunks retrieved yet. Select a preset, click an Architecture node, or type >=3 characters to run Local AST Symbol Search.'
             ) : (
               `No matching chunks found for "${searchQuery}"`
             )}

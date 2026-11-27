@@ -31,12 +31,12 @@ Whether you want complete privacy running entirely offline via **Ollama**, or ex
 
 - **🌳 AST-Level Multi-Language Parsing**: Uses `web-tree-sitter` and compiled WebAssembly grammars to inspect semantic code structures rather than raw text slices.
 - **⚡ Memory-Optimized Streaming Reader**: Chunks file reading via fixed 8KB buffers so even massive codebases can be indexed without hitting Node.js heap limits.
-- **💾 Embedded Vector Storage (LanceDB)**: Zero external server dependencies. Vectors and metadata are saved and queried locally inside `.doc-cache/lancedb`.
+- **💾 Local AST Symbol Search (Desktop) & LanceDB (CLI)**: The CLI embeds vectors locally inside `.doc-cache/lancedb`, while the desktop workbench performs zero-egress **Local AST Symbol Search** directly over parsed `vaultdoc-ast.json` symbols (with LanceDB desktop integration planned).
 - **🔒 Local-First or Cloud Inference**:
   - **Local-First**: Integrated Ollama pipeline (`nomic-embed-text` + `qwen2.5-coder:7b` or custom models) with automatic managed sidecar health detection.
   - **Cloud BYOK**: OpenAI-compatible endpoint support (`text-embedding-3-small`, `gpt-4o`, custom base URLs, Groq, OpenRouter).
 - **🖥️ High-Performance Desktop Workbench**: A frameless, dark-mode desktop app crafted with **Tauri 2.0**, **React 18**, **TypeScript**, and **TailwindCSS**.
-- **🔍 Transparent RAG Inspector**: Real-time visualization of retrieved code chunks, cosine similarity distances, and token contexts backing every AI-generated output.
+- **🔍 Transparent RAG Inspector**: Real-time visualization of retrieved code chunks from Local AST Symbol Search, match scores, and token contexts backing every AI-generated output.
 - **🛠️ Dual Workflow (CLI & GUI)**: Use the terminal command-line interface for CI/CD automation or launch the desktop app for interactive exploration.
 
 ---

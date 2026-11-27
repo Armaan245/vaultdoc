@@ -229,7 +229,7 @@ function App() {
     setError(null);
     setStreamingMarkdown('');
     setRagChunks([]);
-    setEngineStatus('Ingesting AST vector context from LanceDB...');
+    setEngineStatus('Indexing AST symbols via Local AST Symbol Search...');
     
     try {
       await generateDocumentation(

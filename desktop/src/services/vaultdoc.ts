@@ -63,11 +63,11 @@ export async function parseRepository(repoPath: string): Promise<ASTSymbol[]> {
 }
 
 /**
- * LanceDB vector search service interface.
+ * Local AST Symbol Search service interface.
  */
 export const lanceDb = {
   /**
-   * Dynamic LanceDB similarity query across the full repository index.
+   * Dynamic Local AST Symbol Search across the parsed repository index.
    */
   async search(query: string, options: { symbols?: ASTSymbol[]; limit?: number } = {}): Promise<RAGChunk[]> {
     const limit = options.limit || 10;
@@ -269,23 +269,11 @@ export async function generateDocumentation(
     const config = getStoredProviderConfig();
     const baseUrl = config.baseUrl.replace(/\/$/, '');
 
-    // 1. Query LanceDB for the most relevant AST chunks for this prompt
+    // 1. Query Local AST Symbol Search for the most relevant chunks for this prompt
     const chunks = await lanceDb.search(prompt, { limit: 8 });
     onChunksRetrieved(chunks);
 
-    // 2. Fetch Embeddings if endpoint available
-    try {
-      const embedUrl = baseUrl.endsWith('/v1') ? `${baseUrl}/embeddings` : `${baseUrl}/api/embeddings`;
-      await fetch(embedUrl, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ model: config.model, prompt })
-      });
-    } catch (e) {
-      // Optional fallback
-    }
-
-    // 3. Construct context
+    // 2. Construct context
     let contextStr = 'Use the following actual codebase context from the repository index to satisfy the prompt:\n\n';
     if (chunks.length > 0) {
       chunks.forEach(c => {

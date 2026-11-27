@@ -1,12 +1,12 @@
 import { useState } from 'react';
-import { 
-  FileSignature, 
-  Sparkles, 
-  HelpCircle, 
-  Copy, 
-  Check, 
-  Code, 
-  Loader2, 
+import {
+  FileSignature,
+  Sparkles,
+  HelpCircle,
+  Copy,
+  Check,
+  Code,
+  Loader2,
   ArrowRight
 } from 'lucide-react';
 import type { ASTSymbol } from '../services/vaultdoc';
@@ -49,7 +49,7 @@ export const TicketSpecStudio = ({
 
   return (
     <div className="flex-1 h-full bg-[#131316] flex flex-col overflow-hidden font-sans select-none">
-      
+
       {/* 1. Flush Edge-to-Edge Sub-Header */}
       <div className="h-11 px-6 border-b border-white/[0.04] bg-[#131316] flex items-center justify-between flex-shrink-0 z-10">
         <div className="flex items-center gap-2.5">
@@ -68,11 +68,10 @@ export const TicketSpecStudio = ({
             <button
               onClick={handleAnalyze}
               disabled={!canAnalyze}
-              className={`flex items-center gap-1.5 font-medium text-xs px-3.5 py-1.5 rounded-lg transition-all ${
-                canAnalyze
+              className={`flex items-center gap-1.5 font-medium text-xs px-3.5 py-1.5 rounded-lg transition-all ${canAnalyze
                   ? 'bg-white hover:bg-slate-200 text-slate-950 cursor-pointer shadow-sm active:scale-95'
                   : 'bg-[#222328] text-slate-500 border border-white/5 cursor-not-allowed opacity-80'
-              }`}
+                }`}
             >
               {isAnalyzing ? (
                 <>
@@ -92,7 +91,7 @@ export const TicketSpecStudio = ({
 
       {/* Main 2-Column Split: Left Ticket Input | Right Clarified Spec & Questions */}
       <div className="flex-1 flex overflow-hidden">
-        
+
         {/* Left Column: Ticket Input Editor */}
         <div className="w-[42%] flex-shrink-0 border-r border-white/5 bg-[#0D0E14]/40 flex flex-col p-5">
           <div className="flex items-center justify-between mb-2">
@@ -111,7 +110,7 @@ export const TicketSpecStudio = ({
             />
 
             <div className="pt-2 border-t border-white/5 flex items-center justify-between text-[10px] text-slate-500 font-mono">
-              <span>LanceDB AST embeddings reference</span>
+              <span>Local AST Symbol Search reference</span>
               <span>{ticketInput.length} chars</span>
             </div>
           </div>
@@ -119,27 +118,25 @@ export const TicketSpecStudio = ({
 
         {/* Right Column: Clarified Spec, Questions & Impacted Files */}
         <div className="flex-1 flex flex-col bg-[#0A0B10] overflow-hidden">
-          
+
           {/* Tabs Bar with Segmented Glass Pills */}
           <div className="h-11 border-b border-white/5 bg-black/10 px-5 flex items-center justify-between">
             <div className="bg-white/5 border border-white/10 rounded-xl p-0.5 text-xs flex gap-0.5">
               <button
                 onClick={() => setActiveTab('spec')}
-                className={`px-3 py-1 rounded-lg text-xs font-medium transition-all cursor-pointer ${
-                  activeTab === 'spec'
+                className={`px-3 py-1 rounded-lg text-xs font-medium transition-all cursor-pointer ${activeTab === 'spec'
                     ? 'bg-white/10 text-white shadow-sm'
                     : 'text-slate-400 hover:text-slate-200'
-                }`}
+                  }`}
               >
                 Technical Spec
               </button>
               <button
                 onClick={() => setActiveTab('questions')}
-                className={`px-3 py-1 rounded-lg text-xs font-medium transition-all flex items-center gap-1.5 cursor-pointer ${
-                  activeTab === 'questions'
+                className={`px-3 py-1 rounded-lg text-xs font-medium transition-all flex items-center gap-1.5 cursor-pointer ${activeTab === 'questions'
                     ? 'bg-white/10 text-white shadow-sm'
                     : 'text-slate-400 hover:text-slate-200'
-                }`}
+                  }`}
               >
                 <span>Clarifications</span>
                 {analysis && (
@@ -150,11 +147,10 @@ export const TicketSpecStudio = ({
               </button>
               <button
                 onClick={() => setActiveTab('impact')}
-                className={`px-3 py-1 rounded-lg text-xs font-medium transition-all flex items-center gap-1.5 cursor-pointer ${
-                  activeTab === 'impact'
+                className={`px-3 py-1 rounded-lg text-xs font-medium transition-all flex items-center gap-1.5 cursor-pointer ${activeTab === 'impact'
                     ? 'bg-white/10 text-white shadow-sm'
                     : 'text-slate-400 hover:text-slate-200'
-                }`}
+                  }`}
               >
                 <span>Impacted AST</span>
                 {analysis && (
@@ -203,7 +199,7 @@ export const TicketSpecStudio = ({
             ) : isAnalyzing ? (
               <div className="h-full flex flex-col items-center justify-center text-center text-slate-400 p-8">
                 <Loader2 className="w-8 h-8 text-sky-400 animate-spin mb-3" />
-                <h3 className="text-sm font-semibold text-white mb-1">Querying LanceDB Index</h3>
+                <h3 className="text-sm font-semibold text-white mb-1">Searching Local AST Symbol Index</h3>
                 <p className="text-xs text-slate-500">Finding related functions, checking permissions, and generating edge-case questions...</p>
               </div>
             ) : (

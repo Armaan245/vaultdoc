@@ -33,7 +33,8 @@ import {
   Laptop,
   Lock,
   ShieldCheck,
-  PanelRight
+  PanelRight,
+  Square
 } from 'lucide-react';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
@@ -52,6 +53,21 @@ import {
   togglePinChatSession,
   deleteChatSession
 } from '../services/chatSessions';
+
+const ENABLE_EXPERIMENTAL_UI = false;
+
+function isCasualChatPrompt(text: string): boolean {
+  const cleaned = text.trim().toLowerCase().replace(/[!?.,]+$/g, '');
+  if (!cleaned) return false;
+  const casualPatterns = [
+    /^(hi|hii+|hello|hey|yo|sup|hola|namaste)(\s+(there|all|everyone|vaultdoc|bot|ai))?$/,
+    /^(good\s+(morning|afternoon|evening|night))$/,
+    /^(how\s+are\s+you(\s+doing)?|what'?s\s+up|how'?s\s+it\s+going)$/,
+    /^(thanks|thank\s+you|thx|ty|ok|okay|cool|nice|great|awesome|bye|goodbye)$/,
+    /^(who\s+are\s+you|what\s+can\s+you\s+do|help\s+me|tell\s+me\s+a\s+joke)$/
+  ];
+  return casualPatterns.some(re => re.test(cleaned));
+}
 
 interface ChatStudioProps {
   symbols?: ASTSymbol[];
@@ -88,7 +104,11 @@ export const ChatStudio = ({
   const [sessionProjectId, setSessionProjectId] = useState<string>('');
   const [isPinned, setIsPinned] = useState<boolean>(false);
   const [input, setInput] = useState('');
-  const [isStreaming, setIsStreaming] = useState(false);
+  const [streamingSessionIds, setStreamingSessionIds] = useState<Set<string>>(() => new Set());
+  const isStreaming = Boolean(activeSessionId && streamingSessionIds.has(activeSessionId));
+  const activeSessionIdRef = useRef<string | null>(activeSessionId);
+  activeSessionIdRef.current = activeSessionId;
+  const streamingControllersRef = useRef<Map<string, AbortController>>(new Map());
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [likedMap, setLikedMap] = useState<Record<string, 'up' | 'down'>>({});
   const [expandedThinking, setExpandedThinking] = useState<Record<string, boolean>>({});
@@ -136,6 +156,8 @@ export const ChatStudio = ({
   const [copiedToast, setCopiedToast] = useState(false);
 
   const messagesEndRef = useRef<HTMLDivElement>(null);
+  const scrollContainerRef = useRef<HTMLDivElement>(null);
+  const shouldAutoScrollRef = useRef<boolean>(true);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const sessionMenuRef = useRef<HTMLDivElement>(null);
   const outputsMenuRef = useRef<HTMLDivElement>(null);
@@ -248,8 +270,20 @@ export const ChatStudio = ({
     return () => window.removeEventListener('vaultdoc_config_change', handleConfigChange);
   }, []);
 
+  const handleChatScroll = () => {
+    const el = scrollContainerRef.current;
+    if (!el) return;
+    const distanceFromBottom = el.scrollHeight - el.scrollTop - el.clientHeight;
+    shouldAutoScrollRef.current = distanceFromBottom < 80;
+  };
+
   useEffect(() => {
-    messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
+    shouldAutoScrollRef.current = true;
+  }, [activeSessionId]);
+
+  useEffect(() => {
+    if (!shouldAutoScrollRef.current) return;
+    messagesEndRef.current?.scrollIntoView({ behavior: isStreaming ? 'auto' : 'smooth' });
   }, [messages, isStreaming]);
   const handleSelectModel = (model: string) => {
     setCurrentModel(model);
@@ -291,13 +325,24 @@ export const ChatStudio = ({
     }
   };
 
-  const handleSendQuery = async (queryText?: string) => {
+  const handleStopGeneration = () => {
+    if (!activeSessionId) return;
+    const ctrl = streamingControllersRef.current.get(activeSessionId);
+    if (ctrl) {
+      ctrl.abort(new DOMException('Stopped by user', 'AbortError'));
+    }
+  };
+
+  const handleSendQuery = async (queryText?: string, regenerateTargetId?: string) => {
     const textToSend = queryText || input.trim();
     if (!textToSend || isStreaming) return;
 
-    setInput('');
-    if (textareaRef.current) {
-      textareaRef.current.style.height = 'auto';
+    const isRegenerate = Boolean(regenerateTargetId);
+    if (!isRegenerate) {
+      setInput('');
+      if (textareaRef.current) {
+        textareaRef.current.style.height = 'auto';
+      }
     }
 
     const userMsg: ChatMessage = {
@@ -307,25 +352,27 @@ export const ChatStudio = ({
       timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
     };
 
-    const assistantMsgId = `asst-${Date.now()}`;
+    const assistantMsgId = regenerateTargetId || `asst-${Date.now()}`;
     const startTime = Date.now();
     const initialAssistantMsg: ChatMessage = {
       id: assistantMsgId,
       role: 'assistant',
       content: '',
       timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
-      thinkingDuration: 'AST Grounded in 0.8s'
+      thinkingDuration: isRegenerate ? 'Regenerating...' : 'AST Grounded in 0.8s'
     };
 
     let currentSessId = activeSessionId;
     const allSessions = getStoredChatSessions();
-    const effectiveProject = (sessionProjectId !== undefined && sessionProjectId !== '') ? sessionProjectId : (activeProject || '');
+    const isCasualNewChat = !currentSessId && attachedSymbols.length === 0 && isCasualChatPrompt(textToSend);
+    const effectiveProject = isCasualNewChat
+      ? ''
+      : ((sessionProjectId !== undefined && sessionProjectId !== '') ? sessionProjectId : (activeProject || ''));
     const isBoundToProject = Boolean((effectiveProject && effectiveProject.trim().length > 0) || attachedSymbols.length > 0);
 
     if (!currentSessId) {
       currentSessId = `sess-${Date.now()}`;
-      const existingGreetings = allSessions.filter(s => s.title.toLowerCase().startsWith('respond to greeting')).length;
-      const newTitle = generateSessionTitle(textToSend, existingGreetings);
+      const newTitle = generateSessionTitle(textToSend);
       setSessionTitle(newTitle);
       
       const newSession: ChatSession = {
@@ -345,6 +392,14 @@ export const ChatStudio = ({
         onSelectSessionId(currentSessId);
       }
       setMessages([userMsg, initialAssistantMsg]);
+    } else if (isRegenerate) {
+      setMessages(prev => prev.map(m => m.id === assistantMsgId ? {
+        ...m,
+        content: '',
+        citations: undefined,
+        timestamp: initialAssistantMsg.timestamp,
+        thinkingDuration: 'Regenerating...'
+      } : m));
     } else {
       // If current session has no project assigned, but user is working in activeProject, bind it
       if (!sessionProjectId && activeProject) {
@@ -355,21 +410,29 @@ export const ChatStudio = ({
       setMessages(prev => [...prev, userMsg, initialAssistantMsg]);
     }
 
-    setIsStreaming(true);
+    shouldAutoScrollRef.current = true;
+    activeSessionIdRef.current = currentSessId;
+    setStreamingSessionIds(prev => {
+      const next = new Set(prev);
+      next.add(currentSessId!);
+      return next;
+    });
 
     const updateCurrentSessionMessages = (updater: (prev: ChatMessage[]) => ChatMessage[]) => {
-      setMessages(prev => {
-        const next = updater(prev);
-        const sessions = getStoredChatSessions();
-        const updatedSessions = sessions.map(s => {
-          if (s.id === currentSessId) {
-            return { ...s, messages: next, updatedAt: Date.now() };
-          }
-          return s;
-        });
-        saveStoredChatSessions(updatedSessions);
-        return next;
+      const sessions = getStoredChatSessions();
+      const target = sessions.find(s => s.id === currentSessId);
+      const baseMessages = target ? target.messages : [];
+      const nextMessages = updater(baseMessages);
+      const updatedSessions = sessions.map(s => {
+        if (s.id === currentSessId) {
+          return { ...s, messages: nextMessages, updatedAt: Date.now() };
+        }
+        return s;
       });
+      saveStoredChatSessions(updatedSessions);
+      if (activeSessionIdRef.current === currentSessId) {
+        setMessages(nextMessages);
+      }
     };
 
     // Check for document creation prompt without project context
@@ -384,12 +447,19 @@ export const ChatStudio = ({
 You can describe the topic, architecture requirements, or specifications. To ground this document directly in a specific codebase, you can also move this chat to a Project using the **•••** menu above or attach AST context below.`,
           thinkingDuration: `AST Grounded in ${elapsedSec}s`
         } : m));
-        setIsStreaming(false);
+        setStreamingSessionIds(prev => {
+          const next = new Set(prev);
+          next.delete(currentSessId!);
+          return next;
+        });
       }, 500);
       return;
     }
 
     let citations: any[] = [];
+    let fullContent = '';
+    const controller = new AbortController();
+    streamingControllersRef.current.set(currentSessId!, controller);
     try {
       citations = isBoundToProject ? await lanceDb.search(textToSend, { symbols, limit: 5 }) : [];
 
@@ -433,16 +503,22 @@ Instructions: Provide a clear, comprehensive, and well-structured response in cl
         ? (baseUrl.endsWith('/v1') ? `${baseUrl}/chat/completions` : `${baseUrl}/v1/chat/completions`)
         : `${baseUrl}/api/generate`;
 
-      const response = await fetch(endpointUrl, {
-        method: 'POST',
-        headers,
-        body: JSON.stringify(
-          isOpenAI
-            ? { model: config.model || currentModel, messages: [{ role: 'user', content: prompt }], stream: false }
-            : { model: config.model || currentModel, prompt, stream: true }
-        ),
-        signal: AbortSignal.timeout(20000)
-      });
+      const connectTimeout = setTimeout(() => controller.abort(new Error('Inference request timed out after 120s')), 120000);
+      let response: Response;
+      try {
+        response = await fetch(endpointUrl, {
+          method: 'POST',
+          headers,
+          body: JSON.stringify(
+            isOpenAI
+              ? { model: config.model || currentModel, messages: [{ role: 'user', content: prompt }], stream: false }
+              : { model: config.model || currentModel, prompt, stream: true }
+          ),
+          signal: controller.signal
+        });
+      } finally {
+        clearTimeout(connectTimeout);
+      }
 
       if (!response.ok) {
         let errDetail = `Provider returned status ${response.status}`;
@@ -453,7 +529,6 @@ Instructions: Provide a clear, comprehensive, and well-structured response in cl
         throw new Error(errDetail);
       }
 
-      let fullContent = '';
       if (isOpenAI) {
         const data = await response.json();
         if (data.choices?.[0]?.message?.content) {
@@ -498,18 +573,33 @@ Instructions: Provide a clear, comprehensive, and well-structured response in cl
     } catch (err: any) {
       const durationMs = Date.now() - startTime;
       const modelLabel = currentModel || 'qwen2.5-coder:7b';
-      const errMsg = err?.message || 'Unable to reach local inference provider.';
-      const hint = errMsg.toLowerCase().includes('not found')
-        ? `\n\nPull the model first:\n\`\`\`bash\nollama pull ${modelLabel}\n\`\`\``
-        : `\n\nVerify Ollama is running on \`http://127.0.0.1:11434\` and model \`${modelLabel}\` is installed.`;
+      const isUserStop = err?.name === 'AbortError' && err?.message === 'Stopped by user';
 
-      updateCurrentSessionMessages(prev => prev.map(m => m.id === assistantMsgId ? {
-        ...m,
-        content: `**Inference Error:** ${errMsg}${hint}`,
-        thinkingDuration: `${modelLabel} • ${durationMs} ms • Error`
-      } : m));
+      if (isUserStop) {
+        updateCurrentSessionMessages(prev => prev.map(m => m.id === assistantMsgId ? {
+          ...m,
+          content: fullContent.trim() ? fullContent : '_Generation stopped._',
+          thinkingDuration: `${modelLabel} • ${durationMs} ms • Stopped`
+        } : m));
+      } else {
+        const errMsg = err?.message || 'Unable to reach local inference provider.';
+        const hint = errMsg.toLowerCase().includes('not found')
+          ? `\n\nPull the model first:\n\`\`\`bash\nollama pull ${modelLabel}\n\`\`\``
+          : `\n\nVerify Ollama is running on \`http://127.0.0.1:11434\` and model \`${modelLabel}\` is installed.`;
+
+        updateCurrentSessionMessages(prev => prev.map(m => m.id === assistantMsgId ? {
+          ...m,
+          content: `**Inference Error:** ${errMsg}${hint}`,
+          thinkingDuration: `${modelLabel} • ${durationMs} ms • Error`
+        } : m));
+      }
     } finally {
-      setIsStreaming(false);
+      streamingControllersRef.current.delete(currentSessId!);
+      setStreamingSessionIds(prev => {
+        const next = new Set(prev);
+        next.delete(currentSessId!);
+        return next;
+      });
       setAttachedSymbols([]);
     }
   };
@@ -546,7 +636,11 @@ Instructions: Provide a clear, comprehensive, and well-structured response in cl
 
   const handleExportPdf = () => {
     setIsSessionMenuOpen(false);
-    window.print();
+    requestAnimationFrame(() => {
+      requestAnimationFrame(() => {
+        window.print();
+      });
+    });
   };
 
   const handleExportMarkdown = () => {
@@ -654,7 +748,7 @@ Instructions: Provide a clear, comprehensive, and well-structured response in cl
       )}
 
       {/* Top Session Header Bar */}
-      <div className="h-11 px-4 border-b border-white/[0.04] bg-[#131316] flex items-center justify-between flex-shrink-0 z-20">
+      <div className="h-11 px-4 border-b border-white/[0.04] bg-[#131316] flex items-center justify-between flex-shrink-0 z-20 print:hidden no-print">
         
         {/* Left: New Chat Pen + Title + Options Popover */}
         <div className="flex items-center gap-2 min-w-0">
@@ -835,7 +929,11 @@ Instructions: Provide a clear, comprehensive, and well-structured response in cl
       </div>
 
       {/* Scrollable Center Content Stream - Full-width scrollbar aligned to window edge */}
-      <div className="flex-1 overflow-y-auto custom-scrollbar w-full">
+      <div
+        ref={scrollContainerRef}
+        onScroll={handleChatScroll}
+        className="flex-1 overflow-y-auto custom-scrollbar w-full"
+      >
         <div className="flex flex-col p-6 w-full max-w-[760px] mx-auto justify-start min-h-full">
         
         {/* If no conversation started yet, render the Center Hero + Cards */}
@@ -936,7 +1034,16 @@ Instructions: Provide a clear, comprehensive, and well-structured response in cl
           </div>
         ) : (
           /* Conversational Stream (Pixel-Perfect Clean Typography & Spacing) */
-          <div className="w-full space-y-10 pb-8 pt-4">
+          <div className="w-full space-y-10 pb-8 pt-4 print:space-y-6 print:py-0">
+
+            {/* Print-Only Document Header */}
+            <div className="hidden print:block border-b border-slate-300 pb-4 mb-6">
+              <h1 className="text-xl font-bold text-slate-900 m-0">{sessionTitle || 'Chat Transcript'}</h1>
+              <div className="flex items-center justify-between text-xs text-slate-600 mt-1.5 font-mono">
+                <span>{new Date().toLocaleString()} • Project: {sessionProjectId || activeProject || 'General'}</span>
+                <span>Generated by VaultDoc (Local)</span>
+              </div>
+            </div>
             
             {messages.map((msg, index) => {
               const isUser = msg.role === 'user';
@@ -961,7 +1068,7 @@ Instructions: Provide a clear, comprehensive, and well-structured response in cl
                   {isUser ? (
                     /* User Message: Sleek Right-Aligned Pill */
                     <div className="flex justify-end w-full animate-fadeIn my-2">
-                      <div className={`bg-[#222226] text-white/95 border border-white/[0.06] shadow-sm max-w-[80%] font-sans selection:bg-sky-500/30 ${
+                      <div className={`bg-[#222226] text-white/95 border border-white/[0.06] shadow-sm max-w-[80%] font-sans selection:bg-sky-500/30 print:bg-slate-100 print:text-slate-900 print:border-slate-300 print:shadow-none ${
                         isShortUserMsg 
                           ? 'px-4 py-1.5 rounded-full text-[13.5px]' 
                           : 'px-5 py-3 rounded-[20px] text-[14px] leading-relaxed'
@@ -974,7 +1081,7 @@ Instructions: Provide a clear, comprehensive, and well-structured response in cl
                     <div className="w-full flex flex-col animate-fadeIn text-left pt-2">
                       
                       {/* Thinking / Work Time Step Badge */}
-                      <div className="flex flex-col items-start mb-3.5">
+                      <div className="flex flex-col items-start mb-3.5 print:hidden no-print">
                         <button
                           type="button"
                           onClick={() => toggleThinking(msg.id)}
@@ -1095,21 +1202,27 @@ Instructions: Provide a clear, comprehensive, and well-structured response in cl
 
                         <button
                           type="button"
-                          onClick={() => handleSendQuery(messages[index - 1]?.content || 'Explain again')}
-                          className="hover:text-white transition-colors cursor-pointer p-1 rounded hover:bg-white/5"
+                          disabled={isStreaming}
+                          onClick={() => {
+                            const prevUserMsg = [...messages.slice(0, index)].reverse().find(m => m.role === 'user');
+                            handleSendQuery(prevUserMsg?.content || 'Explain again', msg.id);
+                          }}
+                          className="hover:text-white transition-colors cursor-pointer p-1 rounded hover:bg-white/5 disabled:opacity-40 disabled:cursor-not-allowed"
                           title="Regenerate"
                         >
                           <RotateCcw size={14} />
                         </button>
 
-                        <button
-                          type="button"
-                          onClick={() => handleCopy(msg.id, msg.content)}
-                          className="hover:text-white transition-colors cursor-pointer p-1 rounded hover:bg-white/5"
-                          title="Share"
-                        >
-                          <Share2 size={14} />
-                        </button>
+                        {ENABLE_EXPERIMENTAL_UI && (
+                          <button
+                            type="button"
+                            onClick={() => handleCopy(msg.id, msg.content)}
+                            className="hover:text-white transition-colors cursor-pointer p-1 rounded hover:bg-white/5"
+                            title="Share"
+                          >
+                            <Share2 size={14} />
+                          </button>
+                        )}
                       </div>
 
                     </div>
@@ -1121,9 +1234,9 @@ Instructions: Provide a clear, comprehensive, and well-structured response in cl
 
             {/* Streaming Indicator */}
             {isStreaming && (
-              <div className="flex items-center gap-2 text-xs text-slate-400 py-2 animate-fadeIn font-mono">
+              <div className="flex items-center gap-2 text-xs text-slate-400 py-2 animate-fadeIn font-mono print:hidden no-print">
                 <Loader2 size={13} className="animate-spin text-sky-400" />
-                <span>Grounding AST vector similarity tokens...</span>
+                <span>Grounding local AST symbol context...</span>
               </div>
             )}
 
@@ -1135,7 +1248,7 @@ Instructions: Provide a clear, comprehensive, and well-structured response in cl
       </div>
 
       {/* Floating Bottom Command Dock (Pixel-for-Pixel Codex Alignment) */}
-      <div className="w-full max-w-[760px] mx-auto px-4 pb-6 z-20">
+      <div className="w-full max-w-[760px] mx-auto px-4 pb-6 z-20 print:hidden no-print">
         
         {/* Seamless Unified Input Card Structure */}
         <div className="relative z-10">
@@ -1158,6 +1271,7 @@ Instructions: Provide a clear, comprehensive, and well-structured response in cl
                   className="relative group/dismiss flex items-center justify-center -ml-0.5"
                   onClick={(e) => {
                     e.stopPropagation();
+                    setSessionProjectId('');
                     onSelectProjectName?.('');
                   }}
                 >
@@ -1186,7 +1300,7 @@ Instructions: Provide a clear, comprehensive, and well-structured response in cl
             </button>
 
             {/* Context Dropdowns: [Local ⌵] [main ⌵] (Matching Reference Screenshots 1 & 2) */}
-            {activeProject && (
+            {activeProject && ENABLE_EXPERIMENTAL_UI && (
               <div className="hidden sm:flex items-center gap-1.5 text-[11px] font-mono text-slate-400 pl-1 pb-1">
                 
                 {/* 1. Work In / Environment Dropdown (Matching Screenshot 1) */}
@@ -1580,19 +1694,21 @@ Instructions: Provide a clear, comprehensive, and well-structured response in cl
               </div>
 
               {/* Ask for approval Pill Button (Matching Screenshot) */}
-              <button
-                type="button"
-                onClick={() => setAskForApproval(prev => !prev)}
-                className={`flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-medium transition-colors cursor-pointer border ${
-                  askForApproval
-                    ? 'bg-white/5 text-slate-300 border-white/10 hover:bg-white/10'
-                    : 'bg-transparent text-slate-500 border-transparent hover:text-slate-400'
-                }`}
-                title="Toggle ask for approval mode"
-              >
-                <Clock size={13} className={askForApproval ? "text-amber-400" : "text-slate-500"} />
-                <span>Ask for approval</span>
-              </button>
+              {ENABLE_EXPERIMENTAL_UI && (
+                <button
+                  type="button"
+                  onClick={() => setAskForApproval(prev => !prev)}
+                  className={`flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-medium transition-colors cursor-pointer border ${
+                    askForApproval
+                      ? 'bg-white/5 text-slate-300 border-white/10 hover:bg-white/10'
+                      : 'bg-transparent text-slate-500 border-transparent hover:text-slate-400'
+                  }`}
+                  title="Toggle ask for approval mode"
+                >
+                  <Clock size={13} className={askForApproval ? "text-amber-400" : "text-slate-500"} />
+                  <span>Ask for approval</span>
+                </button>
+              )}
 
               {/* Render chips of attached symbols if any */}
               {attachedSymbols.length > 0 && (
@@ -1653,32 +1769,41 @@ Instructions: Provide a clear, comprehensive, and well-structured response in cl
               </div>
 
               {/* Mic Icon */}
-              <button
-                type="button"
-                className="hover:text-white transition-colors cursor-pointer p-0.5"
-                title="Voice input"
-              >
-                <Mic size={15} />
-              </button>
+              {ENABLE_EXPERIMENTAL_UI && (
+                <button
+                  type="button"
+                  className="hover:text-white transition-colors cursor-pointer p-0.5"
+                  title="Voice input"
+                >
+                  <Mic size={15} />
+                </button>
+              )}
 
-              {/* Send / Arrow Up Button */}
-              <button
-                type="button"
-                onClick={() => handleSendQuery()}
-                disabled={(!input.trim() && attachedSymbols.length === 0) || isStreaming}
-                className={`w-7 h-7 rounded-full flex items-center justify-center transition-all cursor-pointer ${
-                  input.trim().length > 0
-                    ? 'bg-white text-black hover:bg-slate-200'
-                    : 'bg-[#3e3e42] text-[#8e8e93] hover:text-white hover:bg-[#4a4a4f]'
-                } disabled:pointer-events-none`}
-                title="Send query"
-              >
-                {isStreaming ? (
-                  <Loader2 size={13} className="animate-spin text-white" />
-                ) : (
+              {/* Send / Stop Button */}
+              {isStreaming ? (
+                <button
+                  type="button"
+                  onClick={handleStopGeneration}
+                  className="w-7 h-7 rounded-full flex items-center justify-center transition-all cursor-pointer bg-white text-black hover:bg-slate-200 shadow-sm"
+                  title="Stop generating"
+                >
+                  <Square size={11} className="fill-black" />
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => handleSendQuery()}
+                  disabled={!input.trim() && attachedSymbols.length === 0}
+                  className={`w-7 h-7 rounded-full flex items-center justify-center transition-all cursor-pointer ${
+                    input.trim().length > 0
+                      ? 'bg-white text-black hover:bg-slate-200'
+                      : 'bg-[#3e3e42] text-[#8e8e93] hover:text-white hover:bg-[#4a4a4f]'
+                  } disabled:pointer-events-none`}
+                  title="Send query"
+                >
                   <ArrowUp size={14} className="stroke-[2.2]" />
-                )}
-              </button>
+                </button>
+              )}
 
             </div>
 
