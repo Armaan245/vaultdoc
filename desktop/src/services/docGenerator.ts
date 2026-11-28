@@ -62,14 +62,26 @@ async function callLocalLLM(prompt: string, signal?: AbortSignal): Promise<strin
       : JSON.stringify({
           model,
           prompt,
-          stream: false,
-          options: ollamaOptions
+          stream: true,
+          options: {
+            num_predict: 1200,
+            ...ollamaOptions
+          }
         });
 
     const controller = new AbortController();
     const onAbort = () => controller.abort(signal?.reason);
     signal?.addEventListener('abort', onAbort, { once: true });
-    const timeoutId = setTimeout(() => controller.abort(new Error('Local LLM request timed out after 90s')), 90000);
+
+    let timeoutId: ReturnType<typeof setTimeout>;
+    const resetTimeout = () => {
+      clearTimeout(timeoutId);
+      timeoutId = setTimeout(
+        () => controller.abort(new Error('Local LLM request timed out waiting for response (180s inactivity)')),
+        180000
+      );
+    };
+    resetTimeout();
 
     try {
       const res = await fetch(endpointUrl, {
@@ -90,17 +102,58 @@ async function callLocalLLM(prompt: string, signal?: AbortSignal): Promise<strin
         throw new Error(errMsg);
       }
 
-      const data = await res.json();
-      const text: string = isOpenAI
-        ? (data.choices?.[0]?.message?.content || '')
-        : (data.response || '');
+      let text = '';
+      if (isOpenAI || !res.body) {
+        const data = await res.json();
+        text = isOpenAI
+          ? (data.choices?.[0]?.message?.content || '')
+          : (data.response || '');
+      } else {
+        const reader = res.body.getReader();
+        const decoder = new TextDecoder();
+        let buffer = '';
+        while (true) {
+          const { done, value } = await reader.read();
+          if (done) break;
+          resetTimeout();
+          buffer += decoder.decode(value, { stream: true });
+          const lines = buffer.split('\n');
+          buffer = lines.pop() || '';
+          for (const line of lines) {
+            const trimmed = line.trim();
+            if (!trimmed) continue;
+            try {
+              const chunk = JSON.parse(trimmed);
+              if (chunk?.error) {
+                throw new Error(typeof chunk.error === 'string' ? chunk.error : JSON.stringify(chunk.error));
+              }
+              if (chunk?.response) {
+                text += chunk.response;
+              }
+            } catch (parseErr) {
+              if (parseErr instanceof Error && !parseErr.message.includes('JSON')) {
+                throw parseErr;
+              }
+            }
+          }
+        }
+        if (buffer.trim()) {
+          try {
+            const chunk = JSON.parse(buffer.trim());
+            if (chunk?.error) {
+              throw new Error(typeof chunk.error === 'string' ? chunk.error : JSON.stringify(chunk.error));
+            }
+            if (chunk?.response) text += chunk.response;
+          } catch (_) {}
+        }
+      }
 
       if (!text.trim()) {
         throw new Error('Empty response returned from local LLM.');
       }
       return text.trim();
     } finally {
-      clearTimeout(timeoutId);
+      clearTimeout(timeoutId!);
       signal?.removeEventListener('abort', onAbort);
     }
   };

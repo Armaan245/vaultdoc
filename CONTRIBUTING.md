@@ -36,3 +36,4 @@ npm --prefix desktop run tauri dev
 
 ## Licensing
 VaultDoc is licensed under **FSL-1.1-Apache-2.0** (`FSL-1.1-ALv2`, Fair Source). By submitting a contribution, you agree that your contributions will be licensed under the same terms as the repository. See [LICENSE](LICENSE) for full details.
+
