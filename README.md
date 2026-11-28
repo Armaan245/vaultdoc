@@ -18,7 +18,7 @@
   <a href="#cli-usage"><img src="https://img.shields.io/badge/CLI-Node.js%20%26%20TypeScript-3178c6.svg?style=flat-square" alt="TypeScript" /></a>
   <a href="#system-architecture"><img src="https://img.shields.io/badge/Vector%20DB-LanceDB%20Embedded-10b981.svg?style=flat-square" alt="LanceDB" /></a>
   <a href="SECURITY.md"><img src="https://img.shields.io/badge/Security-Zero--Egress%20Verified-16a34a.svg?style=flat-square" alt="Zero Egress Security" /></a>
-  <a href="LICENSE"><img src="https://img.shields.io/badge/License-Apache%202.0-blue.svg?style=flat-square" alt="License: Apache 2.0" /></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/License-FSL--1.1--ALv2%20(Fair%20Source)-blue.svg?style=flat-square" alt="License: FSL-1.1-Apache-2.0" /></a>
 </p>
 
 ---
@@ -148,7 +148,7 @@ Download the pre-built native desktop installer for your platform from the [GitH
 | **macOS** | `.dmg` (Apple Silicon & Intel) | Supports macOS 10.15+ |
 | **Linux** | `.AppImage` / `.deb` | Requires `libwebkit2gtk-4.1` on Debian/Ubuntu |
 
-> **First-Launch Note:** Because open-source release binaries are currently unsigned, Windows SmartScreen may show *"Windows protected your PC"* (**More info → Run anyway**) and macOS Gatekeeper may require **Right-click → Open** on first launch.
+> **First-Launch Note:** Because Fair Source release binaries are currently unsigned, Windows SmartScreen may show *"Windows protected your PC"* (**More info → Run anyway**) and macOS Gatekeeper may require **Right-click → Open** on first launch.
 
 For local AI inference, pull the default models once Ollama is running:
 ```bash
@@ -290,4 +290,10 @@ Contributions, feature requests, and issue reports are welcome!
 
 ## 📄 License
 
-This project is licensed under the **Apache License 2.0**. See the [LICENSE](LICENSE) file for details.
+This project is licensed under the **Functional Source License, Version 1.1, Apache 2.0 Future License** ([`FSL-1.1-Apache-2.0`](LICENSE) / SPDX: `FSL-1.1-ALv2`, Fair Source).
+
+- **Permitted Use:** VaultDoc is free to audit, modify, and use internally (including for commercial organizations).
+- **Competing Use Restricted:** Making VaultDoc available to others in a competing commercial product or managed service is not permitted.
+- **Future Conversion:** Each release automatically converts to the **Apache License 2.0** two years after its release date.
+
+See the [LICENSE](LICENSE) file for the full terms.

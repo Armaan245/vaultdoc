@@ -1118,8 +1118,14 @@ export const ActivityDock = ({
       {/* Floating Drag Preview Pill */}
       {dragState && (
         <div
-          className="fixed pointer-events-none z-[9999] px-2.5 py-1 rounded-lg bg-[#1e1e26]/95 border border-sky-400/50 text-white text-xs shadow-2xl max-w-[200px] truncate"
-          style={{ left: dragState.x + 12, top: dragState.y + 12 }}
+          className="fixed pointer-events-none z-[9999] px-2.5 py-1 rounded-lg border text-xs shadow-xl max-w-[200px] truncate"
+          style={{
+            left: dragState.x + 12,
+            top: dragState.y + 12,
+            backgroundColor: 'var(--bg-elevated, var(--bg-primary))',
+            borderColor: 'var(--border-subtle)',
+            color: 'var(--text-primary)'
+          }}
         >
           {dragState.title}
         </div>
@@ -1127,8 +1133,15 @@ export const ActivityDock = ({
 
       {/* Floating Action Feedback Toast */}
       {toastMessage && (
-        <div className="fixed bottom-4 left-4 z-[110] px-3 py-1.5 bg-[#1e1e24]/95 backdrop-blur-md border border-white/15 text-white text-xs font-sans rounded-xl shadow-2xl flex items-center gap-2 animate-fadeIn">
-          <Check size={13} className="text-emerald-400 flex-shrink-0" />
+        <div
+          className="fixed bottom-4 left-4 z-[110] px-3 py-1.5 backdrop-blur-md border text-xs font-sans rounded-xl shadow-lg flex items-center gap-2 animate-fadeIn"
+          style={{
+            backgroundColor: 'var(--bg-elevated, var(--bg-primary))',
+            borderColor: 'var(--border-subtle)',
+            color: 'var(--text-primary)'
+          }}
+        >
+          <Check size={13} className="text-emerald-500 flex-shrink-0" />
           <span>{toastMessage}</span>
         </div>
       )}

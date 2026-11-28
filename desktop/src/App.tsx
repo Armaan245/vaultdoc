@@ -34,6 +34,33 @@ import { initSidecarWatcher } from './services/sidecar';
 function App() {
   // Activity Workspace State - Default to 'chat' (Center Intent Command Center)
   const [activeTab, setActiveTab] = useState<ActivityTab>('chat');
+  const [navHistory, setNavHistory] = useState<ActivityTab[]>(['chat']);
+  const [navIndex, setNavIndex] = useState<number>(0);
+
+  const navigateToTab = (tab: ActivityTab) => {
+    setActiveTab(tab);
+    setNavHistory(prev => {
+      const sliced = prev.slice(0, navIndex + 1);
+      if (sliced[sliced.length - 1] === tab) return sliced;
+      const next = [...sliced, tab];
+      setNavIndex(next.length - 1);
+      return next;
+    });
+  };
+
+  const handleNavigateBack = () => {
+    if (navIndex <= 0) return;
+    const nextIdx = navIndex - 1;
+    setNavIndex(nextIdx);
+    setActiveTab(navHistory[nextIdx]);
+  };
+
+  const handleNavigateForward = () => {
+    if (navIndex >= navHistory.length - 1) return;
+    const nextIdx = navIndex + 1;
+    setNavIndex(nextIdx);
+    setActiveTab(navHistory[nextIdx]);
+  };
   const [activeSessionId, setActiveSessionId] = useState<string | null>(null);
   const [isSidebarOpen, setIsSidebarOpen] = useState(true);
   const [isFileTreeOpen, setIsFileTreeOpen] = useState(false);
@@ -328,10 +355,20 @@ function App() {
       <Titlebar 
         isSidebarOpen={isSidebarOpen}
         onToggleSidebar={() => setIsSidebarOpen(prev => !prev)}
+        onToggleInspector={() => setIsInspectorOpen(prev => !prev)}
         onOpenSettings={(cat) => {
           setSettingsInitialCategory(cat || 'general');
           setIsSettingsOpen(true);
         }}
+        onNewChat={() => {
+          setActiveSessionId(null);
+          navigateToTab('chat');
+        }}
+        onOpenFolder={() => setIsCreateProjectModalOpen(true)}
+        onNavigateBack={handleNavigateBack}
+        onNavigateForward={handleNavigateForward}
+        canGoBack={navIndex > 0}
+        canGoForward={navIndex < navHistory.length - 1}
       />
       
       {/* Global Error Toast */}
@@ -349,7 +386,7 @@ function App() {
         {isSidebarOpen && (
           <ActivityDock
             activeTab={activeTab}
-            onTabChange={setActiveTab}
+            onTabChange={navigateToTab}
             activeProject={activeProject}
             projects={projects}
             activeSessionId={activeSessionId}
