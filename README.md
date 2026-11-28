@@ -1,5 +1,9 @@
 <p align="center">
-  <img src="assets/logo.png" alt="VaultDoc Logo" width="112" height="112" />
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="assets/logo.png" />
+    <source media="(prefers-color-scheme: light)" srcset="assets/logo-light.png" />
+    <img src="assets/logo.png" alt="VaultDoc Logo" width="112" />
+  </picture>
 </p>
 
 <h1 align="center">VaultDoc</h1>
