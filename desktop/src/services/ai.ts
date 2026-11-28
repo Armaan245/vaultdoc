@@ -3,14 +3,25 @@ export interface ProviderConfig {
   baseUrl: string;
   apiKey?: string;
   model: string;
+  contextWindow?: number;
+  gpuOffload?: boolean;
 }
 
 export const DEFAULT_PROVIDER_CONFIG: ProviderConfig = {
   provider: 'ollama',
   baseUrl: 'http://localhost:11434',
   apiKey: '',
-  model: 'qwen2.5-coder:7b'
+  model: 'qwen2.5-coder:7b',
+  contextWindow: 16384,
+  gpuOffload: true
 };
+
+export function getOllamaOptions(config: ProviderConfig): Record<string, number> {
+  return {
+    num_ctx: config.contextWindow || 16384,
+    ...(config.gpuOffload === false ? { num_gpu: 0 } : {})
+  };
+}
 
 export const PROVIDER_DEFAULTS: Record<'ollama' | 'lmstudio' | 'custom', { baseUrl: string; model: string }> = {
   ollama: {

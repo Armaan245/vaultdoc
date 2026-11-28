@@ -7,8 +7,7 @@ import {
   Hexagon, 
   TriangleAlert, 
   Minus,
-  X,
-  Sparkles
+  X
 } from 'lucide-react';
 import CustomDocumentModal from './CustomDocumentModal';
 
@@ -145,7 +144,6 @@ export const LeftSidebar = ({ fileTree, onGenerate, isLoading, onClose }: LeftSi
       {/* Generator Presets Section */}
       <div className="pt-3 pb-4 bg-[#060a14] border-t border-vault-border">
         <div className="px-3 mb-2 text-[10px] font-bold text-slate-400 tracking-widest uppercase opacity-80 flex items-center gap-1">
-          <Sparkles className="w-3 h-3 text-cyan-400" />
           <span>Generator Presets</span>
         </div>
         

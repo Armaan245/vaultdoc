@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { X, Sparkles, FileText, Layout, Database } from 'lucide-react';
+import { X, FileText, Layout, Database } from 'lucide-react';
 
 interface CustomDocumentModalProps {
   onClose: () => void;
@@ -28,7 +28,7 @@ export default function CustomDocumentModal({ onClose, onGenerate }: CustomDocum
         {/* Header */}
         <div className="flex items-center justify-between p-4 border-b border-vault-border bg-vault-base">
           <div className="flex items-center gap-2 text-vault-textPrimary font-semibold">
-            <Sparkles className="w-4 h-4 text-vault-accent" />
+            <FileText className="w-4 h-4 text-vault-accent" />
             <span>Generate Custom Document</span>
           </div>
           <button onClick={onClose} className="text-vault-textBody hover:text-vault-textPrimary transition-colors">

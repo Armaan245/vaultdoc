@@ -8,6 +8,7 @@ import PrePRStudio from './components/PrePRStudio';
 import TicketSpecStudio from './components/TicketSpecStudio';
 import TestSuiteStudio from './components/TestSuiteStudio';
 import GitPRStudio from './components/GitPRStudio';
+import { RepoDocsStudio } from './components/RepoDocsStudio';
 import ChatStudio from './components/ChatStudio';
 import RAGInspector from './components/RAGInspector';
 
@@ -22,7 +23,8 @@ import {
   getStoredProjects, 
   saveStoredProjects, 
   getStoredActiveProject, 
-  saveStoredActiveProject 
+  saveStoredActiveProject,
+  saveStoredActiveSessionId
 } from './services/chatSessions';
 import type { ArchitectureViewMode } from './services/architecture';
 
@@ -153,16 +155,65 @@ function App() {
 
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
+      const mod = e.ctrlKey || e.metaKey;
+      const key = e.key.toLowerCase();
+
+      if (e.key === 'Escape') {
+        setIsSettingsOpen(false);
+        return;
+      }
+
       // Toggle Right Side Panel (RAG Context Inspector) on Ctrl+Alt+B or Ctrl+Shift+B
-      if ((e.ctrlKey || e.metaKey) && (e.altKey || e.shiftKey) && e.key.toLowerCase() === 'b') {
+      if (mod && (e.altKey || e.shiftKey) && key === 'b') {
         e.preventDefault();
         setIsInspectorOpen(prev => !prev);
         return;
       }
       // Toggle Left Sidebar on Ctrl+B or Cmd+B
-      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'b') {
+      if (mod && key === 'b') {
         e.preventDefault();
         setIsSidebarOpen(prev => !prev);
+        return;
+      }
+      // Open Workspace Settings on Ctrl+,
+      if (mod && e.key === ',') {
+        e.preventDefault();
+        setSettingsInitialCategory('general');
+        setIsSettingsOpen(true);
+        return;
+      }
+      // Help & Shortcuts on Ctrl+/
+      if (mod && e.key === '/') {
+        e.preventDefault();
+        setSettingsInitialCategory('shortcuts');
+        setIsSettingsOpen(true);
+        return;
+      }
+      // New Chat Session on Ctrl+N
+      if (mod && key === 'n') {
+        e.preventDefault();
+        setIsSettingsOpen(false);
+        setActiveSessionId(null);
+        saveStoredActiveSessionId(null);
+        setActiveTab('chat');
+        return;
+      }
+      // Command Bar / Quick Focus on Ctrl+K
+      if (mod && key === 'k') {
+        e.preventDefault();
+        setIsSettingsOpen(false);
+        setActiveTab('chat');
+        setTimeout(() => {
+          const textarea = document.querySelector('textarea[placeholder="Do anything"]') as HTMLTextAreaElement | null;
+          textarea?.focus();
+        }, 50);
+        return;
+      }
+      // Run Pre-PR Audit Scan on Ctrl+Enter (when not inside a form textarea)
+      if (mod && e.key === 'Enter' && (e.target as HTMLElement)?.tagName !== 'TEXTAREA') {
+        e.preventDefault();
+        setIsSettingsOpen(false);
+        setActiveTab('audit');
       }
     };
     window.addEventListener('keydown', handleKeyDown);
@@ -273,7 +324,7 @@ function App() {
   };
 
   return (
-    <div className="h-screen w-screen flex flex-col overflow-hidden bg-[#18181b] text-vault-textBody relative font-sans">
+    <div className="fixed inset-0 h-full w-full flex flex-col overflow-hidden bg-[#212121] text-vault-textBody font-sans">
       <Titlebar 
         isSidebarOpen={isSidebarOpen}
         onToggleSidebar={() => setIsSidebarOpen(prev => !prev)}
@@ -399,6 +450,11 @@ function App() {
               setSettingsInitialCategory('general');
               setIsSettingsOpen(true);
             }} />
+          </div>
+
+          {/* Generate Repo Docs Studio */}
+          <div className={activeTab === 'repo-docs' ? 'h-full w-full flex-1' : 'hidden'}>
+            <RepoDocsStudio symbols={symbols} activeProject={activeProject} />
           </div>
 
           {/* Docs / Technical Specification Editor */}

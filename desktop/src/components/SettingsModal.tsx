@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import { 
   ArrowLeft,
   Search,
@@ -25,19 +25,16 @@ import {
   ChevronRight,
   User,
   ChevronDown,
-  Share,
-  Lock,
   Edit2,
   Pencil,
-  X,
-  Download,
-  Globe,
   Archive,
   RotateCcw
 } from 'lucide-react';
 import { 
   getStoredThemeConfig, 
   applyThemeConfig, 
+  LIGHT_THEME_PRESETS,
+  DARK_THEME_PRESETS,
   type Theme, 
   type ThemeConfig 
 } from '../services/theme';
@@ -55,6 +52,7 @@ import {
 import { 
   type ChatSession, 
   getStoredChatSessions, 
+  getStoredProjects,
   unarchiveChatSession, 
   deleteChatSession,
   saveStoredActiveSessionId
@@ -196,8 +194,10 @@ export const SettingsModal: React.FC<SettingsProps> = ({
   const [availableModels, setAvailableModels] = useState<string[]>([]);
   const [isFetchingModels, setIsFetchingModels] = useState<boolean>(false);
   const [fetchStatus, setFetchStatus] = useState<{ type: 'success' | 'error'; message: string } | null>(null);
-  const [contextWindow, setContextWindow] = useState<number>(16384);
-  const [gpuOffload, setGpuOffload] = useState<boolean>(true);
+  const [modelSaved, setModelSaved] = useState<boolean>(false);
+  const [githubSaved, setGithubSaved] = useState<boolean>(false);
+  const [contextWindow, setContextWindow] = useState<number>(() => getStoredProviderConfig().contextWindow ?? 16384);
+  const [gpuOffload, setGpuOffload] = useState<boolean>(() => getStoredProviderConfig().gpuOffload ?? true);
   const [sidecarStatus, setSidecarStatus] = useState<OllamaSidecarStatus>({
     isRunning: false,
     isBundled: false,
@@ -225,21 +225,124 @@ export const SettingsModal: React.FC<SettingsProps> = ({
   const [showGitHubToken, setShowGitHubToken] = useState<boolean>(false);
 
   // User Profile State
-  const [displayName, setDisplayName] = useState<string>(() => localStorage.getItem('vaultdoc_profile_name') || 'Armaan Mujawar');
-  const [username, setUsername] = useState<string>(() => localStorage.getItem('vaultdoc_profile_username') || '@armujawar245');
-  const [isPrivate, setIsPrivate] = useState<boolean>(true);
+  const [displayName, setDisplayName] = useState<string>(() => localStorage.getItem('vaultdoc_profile_name') || 'Local Developer');
+  const [username, setUsername] = useState<string>(() => localStorage.getItem('vaultdoc_profile_username') || '@local');
   const [isEditProfileOpen, setIsEditProfileOpen] = useState<boolean>(false);
-  const [isShareModalOpen, setIsShareModalOpen] = useState<boolean>(false);
-  const [editDisplayName, setEditDisplayName] = useState<string>('Armaan Mujawar');
-  const [editUsername, setEditUsername] = useState<string>('@armujawar245');
-  const [shareFeedback, setShareFeedback] = useState<string | null>(null);
+  const [editDisplayName, setEditDisplayName] = useState<string>(() => localStorage.getItem('vaultdoc_profile_name') || 'Local Developer');
+  const [editUsername, setEditUsername] = useState<string>(() => localStorage.getItem('vaultdoc_profile_username') || '@local');
+  const [activityView, setActivityView] = useState<'daily' | 'weekly' | 'cumulative'>('daily');
+
+  const localStats = useMemo(() => {
+    const allSessions = getStoredChatSessions();
+    const allProjects = getStoredProjects();
+
+    let totalChars = 0;
+    let totalMessages = 0;
+    let pinnedCount = 0;
+    const tokensByDay = new Map<string, number>();
+
+    const toDayKey = (ts: number) => {
+      const d = new Date(ts);
+      return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+    };
+
+    for (const s of allSessions) {
+      if (s.isPinned) pinnedCount++;
+      const msgs = s.messages || [];
+      totalMessages += msgs.length;
+      const sessionChars = msgs.reduce((acc, m) => acc + (m.content?.length || 0), 0);
+      totalChars += sessionChars;
+      const estSessionTokens = Math.max(msgs.length > 0 ? 1 : 0, Math.round(sessionChars / 4));
+      const dayKey = toDayKey(s.updatedAt || s.createdAt || Date.now());
+      tokensByDay.set(dayKey, (tokensByDay.get(dayKey) || 0) + estSessionTokens);
+    }
+
+    const totalTokens = Math.round(totalChars / 4);
+
+    // Compute current and longest daily streaks
+    const activeDays = Array.from(tokensByDay.keys()).sort();
+    let longestStreak = 0;
+    let run = 0;
+    let prevTime: number | null = null;
+    for (const key of activeDays) {
+      const t = new Date(`${key}T00:00:00`).getTime();
+      if (prevTime !== null && Math.round((t - prevTime) / 86400000) === 1) {
+        run++;
+      } else {
+        run = 1;
+      }
+      if (run > longestStreak) longestStreak = run;
+      prevTime = t;
+    }
+
+    let currentStreak = 0;
+    const today = new Date();
+    today.setHours(0, 0, 0, 0);
+    const todayKey = toDayKey(today.getTime());
+    const yesterdayKey = toDayKey(today.getTime() - 86400000);
+    if (tokensByDay.has(todayKey) || tokensByDay.has(yesterdayKey)) {
+      let cursor = tokensByDay.has(todayKey) ? today.getTime() : today.getTime() - 86400000;
+      while (tokensByDay.has(toDayKey(cursor))) {
+        currentStreak++;
+        cursor -= 86400000;
+      }
+    }
+
+    // Build 364-day heatmap ending today
+    const heatmapDays: { key: string; value: number }[] = [];
+    const startMs = today.getTime() - 363 * 86400000;
+    let runningCum = 0;
+    for (let i = 0; i < 364; i++) {
+      const k = toDayKey(startMs + i * 86400000);
+      const dayVal = tokensByDay.get(k) || 0;
+      runningCum += dayVal;
+      heatmapDays.push({ key: k, value: activityView === 'cumulative' ? runningCum : dayVal });
+    }
+    const maxHeat = Math.max(1, ...heatmapDays.map(d => d.value));
+
+    const monthLabels: string[] = [];
+    const monthNames = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+    for (let m = 11; m >= 0; m--) {
+      const d = new Date(today.getFullYear(), today.getMonth() - m, 1);
+      monthLabels.push(monthNames[d.getMonth()]);
+    }
+
+    const projectCounts = allProjects
+      .map(p => ({
+        id: p.id,
+        name: p.name,
+        count: allSessions.filter(s => s.projectId === p.id && !s.isArchived).length
+      }))
+      .sort((a, b) => b.count - a.count)
+      .slice(0, 4);
+
+    return {
+      totalTokens,
+      totalMessages,
+      totalChats: allSessions.length,
+      pinnedCount,
+      activeProjectsCount: allProjects.length,
+      currentStreak,
+      longestStreak,
+      heatmapDays,
+      maxHeat,
+      monthLabels,
+      projectCounts
+    };
+  }, [activeCategory, activityView]);
+
+  const formatCompactNumber = (n: number) => {
+    if (n >= 1000000) return `${(n / 1000000).toFixed(1)}M`;
+    if (n >= 1000) return `${(n / 1000).toFixed(1)}k`;
+    return String(n);
+  };
 
   const getInitials = (name: string) => {
     const parts = name.trim().split(/\s+/);
     if (parts.length >= 2) {
       return (parts[0][0] + parts[parts.length - 1][0]).toUpperCase();
     }
-    return name.slice(0, 2).toUpperCase() || 'AM';
+    return name.slice(0, 2).toUpperCase() || 'LD';
   };
 
   const handleOpenEdit = () => {
@@ -258,15 +361,8 @@ export const SettingsModal: React.FC<SettingsProps> = ({
     setUsername(formattedUsername);
     localStorage.setItem('vaultdoc_profile_name', trimmedName);
     localStorage.setItem('vaultdoc_profile_username', formattedUsername);
+    window.dispatchEvent(new Event('vaultdoc_profile_change'));
     setIsEditProfileOpen(false);
-  };
-
-  const handleSharePlatform = (platform: string) => {
-    setShareFeedback(platform);
-    if (navigator.clipboard) {
-      navigator.clipboard.writeText(`Check out my coding activity on VaultDoc: https://vaultdoc.dev/u/${username.replace('@', '')}`);
-    }
-    setTimeout(() => setShareFeedback(null), 2000);
   };
 
   // Workbench Preferences State
@@ -289,6 +385,16 @@ export const SettingsModal: React.FC<SettingsProps> = ({
       onThemeChange(activeVisualMode);
       return next;
     });
+  };
+
+  const getContrastText = (hex: string) => {
+    const clean = hex.replace('#', '');
+    if (clean.length !== 6) return '#ffffff';
+    const r = parseInt(clean.slice(0, 2), 16);
+    const g = parseInt(clean.slice(2, 4), 16);
+    const b = parseInt(clean.slice(4, 6), 16);
+    const lum = (0.299 * r + 0.587 * g + 0.114 * b) / 255;
+    return lum > 0.6 ? '#18181b' : '#ffffff';
   };
 
   const handleCopyTheme = (type: 'light' | 'dark') => {
@@ -338,12 +444,18 @@ export const SettingsModal: React.FC<SettingsProps> = ({
   };
 
   const handleSaveModelConfig = () => {
-    saveProviderConfig(config);
+    const nextConfig = { ...config, contextWindow, gpuOffload };
+    setConfig(nextConfig);
+    saveProviderConfig(nextConfig);
     window.dispatchEvent(new Event('vaultdoc_config_change'));
+    setModelSaved(true);
+    setTimeout(() => setModelSaved(false), 2000);
   };
 
   const handleSaveGitHubConfig = () => {
     saveGitHubConfig(gitHubConfig);
+    setGithubSaved(true);
+    setTimeout(() => setGithubSaved(false), 2000);
   };
 
   const toggleLanguage = (lang: string) => {
@@ -378,11 +490,23 @@ export const SettingsModal: React.FC<SettingsProps> = ({
     onClose();
   };
 
-  const navCategories = [
+  const COMING_SOON_CATEGORIES = new Set<SettingCategory>([
+    'general',
+    'vector',
+    'ast',
+    'extensions',
+    'hooks',
+    'logs'
+  ]);
+
+  const navCategories: {
+    group: string;
+    items: { id: SettingCategory; label: string; icon: React.ComponentType<{ size?: number; className?: string }>; comingSoon?: boolean }[];
+  }[] = [
     {
       group: 'PERSONAL',
       items: [
-        { id: 'general' as SettingCategory, label: 'General', icon: Settings },
+        { id: 'general' as SettingCategory, label: 'General', icon: Settings, comingSoon: true },
         { id: 'profile' as SettingCategory, label: 'Profile', icon: User },
         { id: 'archived' as SettingCategory, label: 'Archived Chats', icon: Archive },
         { id: 'appearance' as SettingCategory, label: 'Appearance & Theme', icon: Palette },
@@ -393,23 +517,23 @@ export const SettingsModal: React.FC<SettingsProps> = ({
       group: 'ENGINE & RAG',
       items: [
         { id: 'model' as SettingCategory, label: 'Local Model Runtime', icon: Cpu },
-        { id: 'vector' as SettingCategory, label: 'LanceDB Vector Storage', icon: Database },
-        { id: 'ast' as SettingCategory, label: 'Tree-sitter AST Parsers', icon: Code2 },
+        { id: 'vector' as SettingCategory, label: 'LanceDB Vector Storage', icon: Database, comingSoon: true },
+        { id: 'ast' as SettingCategory, label: 'Tree-sitter AST Parsers', icon: Code2, comingSoon: true },
       ]
     },
     {
       group: 'INTEGRATIONS & CODING',
       items: [
         { id: 'github' as SettingCategory, label: 'GitHub Local-First PAT', icon: GitPullRequest },
-        { id: 'extensions' as SettingCategory, label: 'IDE & Extensions Bridge', icon: Puzzle },
-        { id: 'hooks' as SettingCategory, label: 'Terminal CLI & Git Hooks', icon: Terminal },
+        { id: 'extensions' as SettingCategory, label: 'IDE & Extensions Bridge', icon: Puzzle, comingSoon: true },
+        { id: 'hooks' as SettingCategory, label: 'Terminal CLI & Git Hooks', icon: Terminal, comingSoon: true },
       ]
     },
     {
       group: 'SECURITY & COMPLIANCE',
       items: [
         { id: 'security' as SettingCategory, label: 'Zero-Egress Air-Gap', icon: ShieldCheck },
-        { id: 'logs' as SettingCategory, label: 'Audit & Action Logs', icon: FileText },
+        { id: 'logs' as SettingCategory, label: 'Audit & Action Logs', icon: FileText, comingSoon: true },
       ]
     }
   ];
@@ -476,7 +600,12 @@ export const SettingsModal: React.FC<SettingsProps> = ({
                           }`}
                         >
                           <Icon size={14} className={isActive ? 'text-white' : 'text-slate-400'} />
-                          <span className="text-xs truncate">{item.label}</span>
+                          <span className="text-xs truncate flex-1">{item.label}</span>
+                          {item.comingSoon && (
+                            <span className="text-[9px] uppercase tracking-wider px-1.5 py-0.5 rounded bg-white/5 text-slate-400 border border-white/10 font-mono">
+                              Soon
+                            </span>
+                          )}
                         </button>
                       );
                     })}
@@ -491,6 +620,19 @@ export const SettingsModal: React.FC<SettingsProps> = ({
         {/* Right Settings Content Canvas (Scrollable) */}
         <main ref={contentMainRef} className="flex-1 h-full overflow-y-auto custom-scrollbar bg-[#111114] p-8">
           <div className="max-w-[760px] mx-auto space-y-8 animate-fadeIn pb-16">
+            {COMING_SOON_CATEGORIES.has(activeCategory) && (
+              <div className="flex items-center justify-between gap-3 px-4 py-3 rounded-2xl bg-white/[0.04] border border-white/10 text-xs">
+                <div className="flex items-center gap-2.5 text-slate-300">
+                  <AlertCircle size={15} className="text-slate-400 flex-shrink-0" />
+                  <span>
+                    <strong className="text-white font-semibold">Coming Soon (Preview UI):</strong> Controls on this page are placeholders for an upcoming release and do not modify runtime behavior yet.
+                  </span>
+                </div>
+                <span className="text-[10px] font-mono uppercase tracking-wider px-2 py-0.5 rounded-full bg-white/5 text-slate-400 border border-white/10 flex-shrink-0">
+                  Coming Soon
+                </span>
+              </div>
+            )}
 
             {/* 1. GENERAL */}
             {activeCategory === 'general' && (
@@ -595,22 +737,6 @@ export const SettingsModal: React.FC<SettingsProps> = ({
                   <div className="flex items-center gap-4 text-xs font-medium text-slate-400">
                     <button 
                       type="button" 
-                      onClick={() => setIsShareModalOpen(true)}
-                      className="flex items-center gap-1.5 hover:text-white transition-colors cursor-pointer"
-                    >
-                      <Share size={14} />
-                      <span>Share</span>
-                    </button>
-                    <button 
-                      type="button" 
-                      onClick={() => setIsPrivate(prev => !prev)}
-                      className="flex items-center gap-1.5 hover:text-white transition-colors cursor-pointer"
-                    >
-                      {isPrivate ? <Lock size={14} /> : <Globe size={14} />}
-                      <span>{isPrivate ? 'Private' : 'Public'}</span>
-                    </button>
-                    <button 
-                      type="button" 
                       onClick={handleOpenEdit}
                       className="flex items-center gap-1.5 hover:text-white transition-colors cursor-pointer"
                     >
@@ -626,25 +752,25 @@ export const SettingsModal: React.FC<SettingsProps> = ({
                   </div>
                   <div className="text-center">
                     <h2 className="text-xl font-medium text-white">{displayName}</h2>
-                    <p className="text-xs text-slate-400 mt-1">{username} · <span className="text-slate-400">Free</span></p>
+                    <p className="text-xs text-slate-400 mt-1">{username} Â· <span className="text-slate-400">Free</span></p>
                   </div>
                 </div>
 
                 <div className="grid grid-cols-4 gap-3.5 max-w-2xl mx-auto">
                   <div className="bg-[#18181c] border border-white/5 rounded-2xl p-4 text-center">
-                    <div className="text-xl font-semibold text-white">0</div>
-                    <div className="text-[10px] text-slate-400 mt-1 uppercase tracking-wider font-medium">Lifetime tokens</div>
+                    <div className="text-xl font-semibold text-white">{formatCompactNumber(localStats.totalTokens)}</div>
+                    <div className="text-[10px] text-slate-400 mt-1 uppercase tracking-wider font-medium">Est. tokens</div>
                   </div>
                   <div className="bg-[#18181c] border border-white/5 rounded-2xl p-4 text-center">
-                    <div className="text-xl font-semibold text-white">0</div>
-                    <div className="text-[10px] text-slate-400 mt-1 uppercase tracking-wider font-medium">Peak tokens</div>
+                    <div className="text-xl font-semibold text-white">{formatCompactNumber(localStats.totalMessages)}</div>
+                    <div className="text-[10px] text-slate-400 mt-1 uppercase tracking-wider font-medium">Messages</div>
                   </div>
                   <div className="bg-[#18181c] border border-white/5 rounded-2xl p-4 text-center">
-                    <div className="text-xl font-semibold text-white">0<span className="text-xs font-normal text-slate-400 ml-1">days</span></div>
+                    <div className="text-xl font-semibold text-white">{localStats.currentStreak}<span className="text-xs font-normal text-slate-400 ml-1">days</span></div>
                     <div className="text-[10px] text-slate-400 mt-1 uppercase tracking-wider font-medium">Current streak</div>
                   </div>
                   <div className="bg-[#18181c] border border-white/5 rounded-2xl p-4 text-center">
-                    <div className="text-xl font-semibold text-white">0<span className="text-xs font-normal text-slate-400 ml-1">days</span></div>
+                    <div className="text-xl font-semibold text-white">{localStats.longestStreak}<span className="text-xs font-normal text-slate-400 ml-1">days</span></div>
                     <div className="text-[10px] text-slate-400 mt-1 uppercase tracking-wider font-medium">Longest streak</div>
                   </div>
                 </div>
@@ -653,22 +779,48 @@ export const SettingsModal: React.FC<SettingsProps> = ({
                 <div className="max-w-2xl mx-auto space-y-8 pt-2">
                   <div>
                     <div className="flex items-center justify-between mb-3">
-                      <h3 className="text-xs font-semibold text-white">Token activity</h3>
+                      <h3 className="text-xs font-semibold text-white">Local token activity</h3>
                       <div className="flex items-center gap-3 text-xs text-slate-400">
-                        <button type="button" className="text-white font-medium cursor-pointer">Daily</button>
-                        <button type="button" className="hover:text-slate-300 cursor-pointer">Weekly</button>
-                        <button type="button" className="hover:text-slate-300 cursor-pointer">Cumulative</button>
+                        {(['daily', 'weekly', 'cumulative'] as const).map(mode => (
+                          <button
+                            key={mode}
+                            type="button"
+                            onClick={() => setActivityView(mode)}
+                            className={`capitalize cursor-pointer transition-colors ${
+                              activityView === mode ? 'text-white font-medium' : 'hover:text-slate-300'
+                            }`}
+                          >
+                            {mode}
+                          </button>
+                        ))}
                       </div>
                     </div>
                     {/* Token activity graph */}
                     <div className="profile-activity-card rounded-2xl p-4 flex flex-col justify-between h-36 border">
                       <div className="grid grid-cols-[repeat(52,minmax(0,1fr))] grid-rows-7 gap-[3px] w-full h-[76px]">
-                        {Array.from({ length: 364 }).map((_, i) => (
-                          <div key={i} className="profile-grid-dot rounded-[2px] transition-colors" />
-                        ))}
+                        {localStats.heatmapDays.map((day) => {
+                          const ratio = day.value / localStats.maxHeat;
+                          const colorClass =
+                            day.value === 0
+                              ? 'profile-grid-dot'
+                              : ratio > 0.66
+                                ? 'bg-emerald-400'
+                                : ratio > 0.33
+                                  ? 'bg-emerald-500/70'
+                                  : 'bg-emerald-500/35';
+                          return (
+                            <div
+                              key={day.key}
+                              title={`${day.key}: ${day.value} est. tokens`}
+                              className={`${colorClass} rounded-[2px] transition-colors`}
+                            />
+                          );
+                        })}
                       </div>
                       <div className="flex justify-between text-[10px] text-slate-400 font-sans pt-2 px-1">
-                        <span>Sep</span><span>Oct</span><span>Nov</span><span>Dec</span><span>Jan</span><span>Feb</span><span>Mar</span><span>Apr</span><span>May</span><span>Jun</span><span>Jul</span><span>Aug</span>
+                        {localStats.monthLabels.map((lbl, idx) => (
+                          <span key={`${lbl}-${idx}`}>{lbl}</span>
+                        ))}
                       </div>
                     </div>
                   </div>
@@ -677,34 +829,47 @@ export const SettingsModal: React.FC<SettingsProps> = ({
                     <div>
                       <h3 className="text-xs font-semibold text-white mb-4">Activity insights</h3>
                       <div className="space-y-3.5">
-                        <div className="flex justify-between text-xs">
-                          <span className="text-slate-400">Fast Mode</span>
-                          <span className="text-slate-400 font-normal">Not used</span>
+                        <div className="flex justify-between text-xs gap-3">
+                          <span className="text-slate-400">Active provider</span>
+                          <span className="text-slate-200 font-mono truncate">{config.provider} ({config.model})</span>
                         </div>
                         <div className="flex justify-between text-xs">
-                          <span className="text-slate-400">Most used reasoning</span>
-                          <span className="text-slate-400 font-normal">Not used</span>
+                          <span className="text-slate-400">Workspace projects</span>
+                          <span className="text-slate-200 font-normal">{localStats.activeProjectsCount}</span>
                         </div>
                         <div className="flex justify-between text-xs">
-                          <span className="text-slate-400">Skills explored</span>
-                          <span className="text-slate-400 font-normal">None</span>
+                          <span className="text-slate-400">Pinned chats</span>
+                          <span className="text-slate-200 font-normal">{localStats.pinnedCount}</span>
                         </div>
                         <div className="flex justify-between text-xs">
-                          <span className="text-slate-400">Total skills used</span>
-                          <span className="text-slate-400 font-normal">None</span>
+                          <span className="text-slate-400">Total messages</span>
+                          <span className="text-slate-200 font-normal">{localStats.totalMessages}</span>
                         </div>
                         <div className="flex justify-between text-xs">
                           <span className="text-slate-400">Total chats</span>
-                          <span className="text-slate-400 font-normal">None</span>
+                          <span className="text-slate-200 font-normal">{localStats.totalChats}</span>
                         </div>
                       </div>
                     </div>
 
                     <div>
-                      <h3 className="text-xs font-semibold text-white mb-4">Most used plugins</h3>
-                      <div className="profile-plugins-card border rounded-2xl p-6 flex flex-col items-center justify-center text-center h-[160px]">
-                        <div className="w-6 h-6 rounded-full border border-slate-300 dark:border-white/20 flex items-center justify-center text-[10px] text-slate-400 mb-2">@</div>
-                        <p className="text-xs text-slate-400">No plugins used yet · <button type="button" className="text-slate-600 dark:text-slate-300 hover:underline cursor-pointer">Browse</button></p>
+                      <h3 className="text-xs font-semibold text-white mb-4">Active projects</h3>
+                      <div className="profile-plugins-card border rounded-2xl p-4 flex flex-col justify-center h-[160px]">
+                        {localStats.projectCounts.length === 0 ? (
+                          <div className="flex flex-col items-center justify-center text-center">
+                            <Folder className="w-5 h-5 text-slate-500 mb-2" />
+                            <p className="text-xs text-slate-400">No workspace projects yet</p>
+                          </div>
+                        ) : (
+                          <div className="space-y-2.5">
+                            {localStats.projectCounts.map(proj => (
+                              <div key={proj.id} className="flex items-center justify-between text-xs">
+                                <span className="text-slate-200 font-mono truncate pr-2">{proj.name}</span>
+                                <span className="text-[11px] text-slate-400 font-mono">{proj.count} chats</span>
+                              </div>
+                            ))}
+                          </div>
+                        )}
                       </div>
                     </div>
                   </div>
@@ -781,7 +946,7 @@ export const SettingsModal: React.FC<SettingsProps> = ({
                             </div>
                             <div className="flex items-center gap-3 text-xs text-slate-500 font-mono">
                               <span>{session.messages?.length || 0} messages</span>
-                              <span>•</span>
+                              <span>â€¢</span>
                               <span>Updated {new Date(session.updatedAt || session.createdAt).toLocaleDateString()}</span>
                             </div>
                           </div>
@@ -1013,10 +1178,17 @@ export const SettingsModal: React.FC<SettingsProps> = ({
                       </span>
                       <CustomSelect
                         value={themeConfig.lightTheme.preset}
-                        onChange={(val) => updateThemeConfig(prev => ({
-                          ...prev,
-                          lightTheme: { ...prev.lightTheme, preset: val }
-                        }))}
+                        onChange={(val) => {
+                          const preset = LIGHT_THEME_PRESETS[val];
+                          updateThemeConfig(prev => ({
+                            ...prev,
+                            lightTheme: {
+                              ...prev.lightTheme,
+                              preset: val,
+                              ...(preset || {})
+                            }
+                          }));
+                        }}
                         options={['Codex', 'GitHub Light', 'Solarized Light']}
                         widthClass="w-36"
                       />
@@ -1038,7 +1210,13 @@ export const SettingsModal: React.FC<SettingsProps> = ({
                         }))}
                         className="w-7 h-7 rounded-lg border-0 bg-transparent cursor-pointer"
                       />
-                      <span className="px-3 py-1 rounded-xl bg-sky-500 text-white font-mono text-xs font-semibold">
+                      <span
+                        style={{
+                          backgroundColor: themeConfig.lightTheme.accent,
+                          color: getContrastText(themeConfig.lightTheme.accent)
+                        }}
+                        className="px-3 py-1 rounded-xl font-mono text-xs font-semibold border border-black/10"
+                      >
                         {themeConfig.lightTheme.accent.toUpperCase()}
                       </span>
                     </div>
@@ -1057,7 +1235,13 @@ export const SettingsModal: React.FC<SettingsProps> = ({
                         }))}
                         className="w-7 h-7 rounded-lg border-0 bg-transparent cursor-pointer"
                       />
-                      <span className="px-3 py-1 rounded-xl bg-white text-black font-mono text-xs font-semibold border border-slate-300">
+                      <span
+                        style={{
+                          backgroundColor: themeConfig.lightTheme.background,
+                          color: getContrastText(themeConfig.lightTheme.background)
+                        }}
+                        className="px-3 py-1 rounded-xl font-mono text-xs font-semibold border border-slate-300"
+                      >
                         {themeConfig.lightTheme.background.toUpperCase()}
                       </span>
                     </div>
@@ -1076,7 +1260,13 @@ export const SettingsModal: React.FC<SettingsProps> = ({
                         }))}
                         className="w-7 h-7 rounded-lg border-0 bg-transparent cursor-pointer"
                       />
-                      <span className="px-3 py-1 rounded-xl bg-[#1a1c1f] text-white font-mono text-xs font-semibold">
+                      <span
+                        style={{
+                          backgroundColor: themeConfig.lightTheme.foreground,
+                          color: getContrastText(themeConfig.lightTheme.foreground)
+                        }}
+                        className="px-3 py-1 rounded-xl font-mono text-xs font-semibold border border-black/10"
+                      >
                         {themeConfig.lightTheme.foreground.toUpperCase()}
                       </span>
                     </div>
@@ -1187,10 +1377,17 @@ export const SettingsModal: React.FC<SettingsProps> = ({
                       </span>
                       <CustomSelect
                         value={themeConfig.darkTheme.preset}
-                        onChange={(val) => updateThemeConfig(prev => ({
-                          ...prev,
-                          darkTheme: { ...prev.darkTheme, preset: val }
-                        }))}
+                        onChange={(val) => {
+                          const preset = DARK_THEME_PRESETS[val];
+                          updateThemeConfig(prev => ({
+                            ...prev,
+                            darkTheme: {
+                              ...prev.darkTheme,
+                              preset: val,
+                              ...(preset || {})
+                            }
+                          }));
+                        }}
                         options={['Codex', 'Obsidian Slate', 'Midnight Blue', 'Pure Black OLED']}
                         widthClass="w-40"
                       />
@@ -1212,7 +1409,13 @@ export const SettingsModal: React.FC<SettingsProps> = ({
                         }))}
                         className="w-7 h-7 rounded-lg border-0 bg-transparent cursor-pointer"
                       />
-                      <span className="px-3 py-1 rounded-xl bg-sky-500 text-white font-mono text-xs font-semibold">
+                      <span
+                        style={{
+                          backgroundColor: themeConfig.darkTheme.accent,
+                          color: getContrastText(themeConfig.darkTheme.accent)
+                        }}
+                        className="px-3 py-1 rounded-xl font-mono text-xs font-semibold border border-white/10"
+                      >
                         {themeConfig.darkTheme.accent.toUpperCase()}
                       </span>
                     </div>
@@ -1231,7 +1434,13 @@ export const SettingsModal: React.FC<SettingsProps> = ({
                         }))}
                         className="w-7 h-7 rounded-lg border-0 bg-transparent cursor-pointer"
                       />
-                      <span className="px-3 py-1 rounded-xl bg-[#181818] text-white font-mono text-xs font-semibold border border-white/10">
+                      <span
+                        style={{
+                          backgroundColor: themeConfig.darkTheme.background,
+                          color: getContrastText(themeConfig.darkTheme.background)
+                        }}
+                        className="px-3 py-1 rounded-xl font-mono text-xs font-semibold border border-white/10"
+                      >
                         {themeConfig.darkTheme.background.toUpperCase()}
                       </span>
                     </div>
@@ -1250,7 +1459,13 @@ export const SettingsModal: React.FC<SettingsProps> = ({
                         }))}
                         className="w-7 h-7 rounded-lg border-0 bg-transparent cursor-pointer"
                       />
-                      <span className="px-3 py-1 rounded-xl bg-white text-black font-mono text-xs font-semibold">
+                      <span
+                        style={{
+                          backgroundColor: themeConfig.darkTheme.foreground,
+                          color: getContrastText(themeConfig.darkTheme.foreground)
+                        }}
+                        className="px-3 py-1 rounded-xl font-mono text-xs font-semibold border border-black/10"
+                      >
                         {themeConfig.darkTheme.foreground.toUpperCase()}
                       </span>
                     </div>
@@ -1518,17 +1733,13 @@ export const SettingsModal: React.FC<SettingsProps> = ({
                 <div className="bg-[#18181c] border border-white/[0.06] rounded-2xl p-5 space-y-4">
                   <div className="flex items-center justify-between">
                     <div className="flex items-center gap-3">
-                      <div className={`p-2 rounded-xl ${sidecarStatus.isRunning ? 'bg-emerald-500/10 text-emerald-400 border border-emerald-500/20' : 'bg-rose-500/10 text-rose-400 border border-rose-500/20'}`}>
+                      <div className="p-2 rounded-xl bg-white/5 text-slate-300 border border-white/10">
                         <Cpu size={18} />
                       </div>
                       <div>
                         <div className="flex items-center gap-2">
                           <h3 className="text-sm font-semibold text-white">Ollama Local Inference Sidecar</h3>
-                          <span className={`px-2 py-0.5 rounded-full text-[10px] font-medium border ${
-                            sidecarStatus.isRunning 
-                              ? (sidecarStatus.isBundled ? 'bg-emerald-500/10 border-emerald-500/30 text-emerald-400' : 'bg-cyan-500/10 border-cyan-500/30 text-cyan-400')
-                              : 'bg-rose-500/10 border-rose-500/30 text-rose-400'
-                          }`}>
+                          <span className="px-2 py-0.5 rounded-full text-[10px] font-medium border bg-white/5 border-white/10 text-slate-400">
                             {sidecarStatus.isRunning ? (sidecarStatus.isBundled ? 'BUNDLED SIDECAR' : 'SYSTEM SERVICE') : 'OFFLINE'}
                           </span>
                         </div>
@@ -1555,11 +1766,7 @@ export const SettingsModal: React.FC<SettingsProps> = ({
                             setIsSidecarActionRunning(false);
                           }
                         }}
-                        className={`px-3.5 py-1.5 rounded-xl text-xs font-medium transition-all flex items-center gap-1.5 cursor-pointer disabled:opacity-50 ${
-                          sidecarStatus.isRunning && sidecarStatus.isBundled
-                            ? 'bg-rose-500/10 border border-rose-500/20 text-rose-400 hover:bg-rose-500/20'
-                            : 'bg-sky-600/20 border border-sky-500/30 text-sky-300 hover:bg-sky-600/30'
-                        }`}
+                        className="px-3.5 py-1.5 rounded-xl text-xs font-medium transition-all flex items-center gap-1.5 cursor-pointer disabled:opacity-50 bg-white/5 border border-white/10 text-slate-200 hover:bg-white/10"
                       >
                         <RefreshCw size={12} className={isSidecarActionRunning ? 'animate-spin' : ''} />
                         <span>{sidecarStatus.isRunning && sidecarStatus.isBundled ? 'Stop Sidecar' : 'Start Sidecar'}</span>
@@ -1588,7 +1795,7 @@ export const SettingsModal: React.FC<SettingsProps> = ({
                   <div className="grid grid-cols-3 gap-3 pt-2 text-xs">
                     <div className="bg-[#222227] border border-white/[0.04] rounded-xl p-3">
                       <span className="text-[10px] text-slate-500 uppercase tracking-wider block mb-1">Status</span>
-                      <span className={`font-medium ${sidecarStatus.isRunning ? 'text-emerald-400' : 'text-slate-400'}`}>
+                      <span className="font-medium text-white">
                         {sidecarStatus.isRunning ? 'Ready on port 11434' : 'Not running'}
                       </span>
                     </div>
@@ -1633,7 +1840,7 @@ export const SettingsModal: React.FC<SettingsProps> = ({
                       </button>
                     </div>
                     {fetchStatus && (
-                      <p className={`text-[11px] mt-1.5 flex items-center gap-1 ${fetchStatus.type === 'success' ? 'text-emerald-400' : 'text-rose-400'}`}>
+                      <p className={`text-[11px] mt-1.5 flex items-center gap-1 ${fetchStatus.type === 'success' ? 'text-slate-400' : 'text-rose-400'}`}>
                         {fetchStatus.type === 'success' ? <Check size={12} /> : <AlertCircle size={12} />}
                         <span>{fetchStatus.message}</span>
                       </p>
@@ -1661,16 +1868,19 @@ export const SettingsModal: React.FC<SettingsProps> = ({
                   <div>
                     <div className="flex items-center justify-between mb-2">
                       <label className="text-xs font-medium text-slate-300">Context Window Size</label>
-                      <span className="text-xs font-mono text-sky-400">{contextWindow.toLocaleString()} tokens</span>
+                      <span className="text-xs font-mono text-slate-400">{contextWindow.toLocaleString()} tokens</span>
                     </div>
                     <input
                       type="range"
                       min={4096}
                       max={32768}
-                      step={4096}
+                      step={512}
                       value={contextWindow}
                       onChange={(e) => setContextWindow(Number(e.target.value))}
-                      className="w-full accent-sky-400 cursor-pointer"
+                      style={{
+                        background: `linear-gradient(to right, var(--accent-color, #339CFF) ${((contextWindow - 4096) / (32768 - 4096)) * 100}%, rgba(148, 163, 184, 0.25) ${((contextWindow - 4096) / (32768 - 4096)) * 100}%)`
+                      }}
+                      className="vault-slider w-full cursor-pointer"
                     />
                     <div className="flex justify-between text-[10px] text-slate-500 font-mono mt-1">
                       <span>4k</span>
@@ -1700,9 +1910,14 @@ export const SettingsModal: React.FC<SettingsProps> = ({
                     <button
                       type="button"
                       onClick={handleSaveModelConfig}
-                      className="px-4 py-2 bg-white text-black hover:bg-slate-200 font-medium text-xs rounded-xl transition-colors cursor-pointer shadow-sm"
+                      className={`px-4 py-2 font-medium text-xs rounded-xl transition-all cursor-pointer shadow-sm flex items-center gap-1.5 border ${
+                        modelSaved
+                          ? 'bg-white/10 border-white/20 text-white'
+                          : 'bg-white border-transparent text-black hover:bg-slate-200'
+                      }`}
                     >
-                      Save Configuration
+                      {modelSaved && <Check size={13} />}
+                      <span>{modelSaved ? 'Saved!' : 'Save Configuration'}</span>
                     </button>
                   </div>
 
@@ -1844,15 +2059,43 @@ export const SettingsModal: React.FC<SettingsProps> = ({
                     </div>
                   </div>
 
+                  {/* Repository & Default Branch Fields */}
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                    <div>
+                      <label className="block text-xs font-medium text-slate-300 mb-1.5">
+                        Repository (<span className="font-mono">owner/repo</span>)
+                      </label>
+                      <input
+                        type="text"
+                        value={gitHubConfig.repoFullName}
+                        onChange={(e) => setGitHubConfig({ ...gitHubConfig, repoFullName: e.target.value })}
+                        placeholder="Armaan245/vaultdoc"
+                        className="w-full bg-[#222227] border border-white/10 rounded-xl px-3.5 py-2 text-xs font-mono text-white outline-none focus:border-white/20"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-xs font-medium text-slate-300 mb-1.5">
+                        Default Base Branch
+                      </label>
+                      <input
+                        type="text"
+                        value={gitHubConfig.defaultBranch}
+                        onChange={(e) => setGitHubConfig({ ...gitHubConfig, defaultBranch: e.target.value })}
+                        placeholder="main"
+                        className="w-full bg-[#222227] border border-white/10 rounded-xl px-3.5 py-2 text-xs font-mono text-white outline-none focus:border-white/20"
+                      />
+                    </div>
+                  </div>
+
                   {/* Scopes Badge Verification */}
                   <div>
                     <h4 className="text-xs font-medium text-slate-300 mb-2">Required Token Scopes</h4>
                     <div className="flex gap-2">
-                      <span className="px-2.5 py-1 rounded-lg bg-emerald-500/10 border border-emerald-500/20 text-emerald-400 font-mono text-[11px] flex items-center gap-1">
-                        <Check size={11} /> repo:read
+                      <span className="px-2.5 py-1 rounded-lg bg-white/5 border border-white/10 text-slate-300 font-mono text-[11px] flex items-center gap-1">
+                        <Check size={11} className="text-slate-400" /> repo:read
                       </span>
-                      <span className="px-2.5 py-1 rounded-lg bg-emerald-500/10 border border-emerald-500/20 text-emerald-400 font-mono text-[11px] flex items-center gap-1">
-                        <Check size={11} /> pull_requests:write
+                      <span className="px-2.5 py-1 rounded-lg bg-white/5 border border-white/10 text-slate-300 font-mono text-[11px] flex items-center gap-1">
+                        <Check size={11} className="text-slate-400" /> pull_requests:write
                       </span>
                     </div>
                   </div>
@@ -1864,7 +2107,7 @@ export const SettingsModal: React.FC<SettingsProps> = ({
                       <h4 className="text-xs font-medium text-white">Direct Local Dispatch</h4>
                       <p className="text-[11px] text-slate-400 mt-0.5">Dispatches review comments directly from your machine to api.github.com.</p>
                     </div>
-                    <span className="text-[10px] px-2 py-0.5 rounded bg-emerald-500/10 text-emerald-400 font-mono">
+                    <span className="text-[10px] px-2 py-0.5 rounded bg-white/5 border border-white/10 text-slate-400 font-mono">
                       Zero-Proxy
                     </span>
                   </div>
@@ -1873,9 +2116,14 @@ export const SettingsModal: React.FC<SettingsProps> = ({
                     <button
                       type="button"
                       onClick={handleSaveGitHubConfig}
-                      className="px-4 py-2 bg-white text-black hover:bg-slate-200 font-medium text-xs rounded-xl transition-colors cursor-pointer shadow-sm"
+                      className={`px-4 py-2 font-medium text-xs rounded-xl transition-all cursor-pointer shadow-sm flex items-center gap-1.5 border ${
+                        githubSaved
+                          ? 'bg-white/10 border-white/20 text-white'
+                          : 'bg-white border-transparent text-black hover:bg-slate-200'
+                      }`}
                     >
-                      Save GitHub Settings
+                      {githubSaved && <Check size={13} />}
+                      <span>{githubSaved ? 'Saved!' : 'Save GitHub Settings'}</span>
                     </button>
                   </div>
 
@@ -1894,7 +2142,7 @@ export const SettingsModal: React.FC<SettingsProps> = ({
                 <div className="bg-[#18181c] border border-white/[0.06] rounded-2xl p-5 space-y-4">
                   <div className="flex items-center justify-between">
                     <div className="flex items-center gap-3">
-                      <div className="w-9 h-9 rounded-xl bg-purple-500/10 border border-purple-500/20 flex items-center justify-center text-purple-400">
+                      <div className="w-9 h-9 rounded-xl bg-white/5 border border-white/10 flex items-center justify-center text-slate-300">
                         <Puzzle size={18} />
                       </div>
                       <div>
@@ -1902,8 +2150,8 @@ export const SettingsModal: React.FC<SettingsProps> = ({
                         <p className="text-[11px] text-slate-400">Local Loopback Bridge: <span className="font-mono text-slate-300">ws://127.0.0.1:45812</span></p>
                       </div>
                     </div>
-                    <div className="flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-500/10 border border-emerald-500/20 text-emerald-400 text-xs font-medium select-none">
-                      <span className="w-1.5 h-1.5 rounded-full bg-emerald-400" />
+                    <div className="flex items-center gap-1.5 px-3 py-1 rounded-full bg-white/5 border border-white/10 text-slate-400 text-xs font-medium select-none">
+                      <span className="w-1.5 h-1.5 rounded-full bg-slate-400" />
                       <span>Listening</span>
                     </div>
                   </div>
@@ -1931,11 +2179,11 @@ export const SettingsModal: React.FC<SettingsProps> = ({
                       disabled={hookInstalled}
                       className={`px-4 py-2 rounded-xl text-xs font-medium transition-colors cursor-pointer ${
                         hookInstalled 
-                          ? 'bg-emerald-500/10 text-emerald-400 border border-emerald-500/20' 
+                          ? 'bg-white/10 text-white border border-white/20' 
                           : 'bg-white text-black hover:bg-slate-200'
                       }`}
                     >
-                      {hookInstalled ? '✓ Hook Installed' : 'Install Pre-Commit Hook'}
+                      {hookInstalled ? 'Hook Installed' : 'Install Pre-Commit Hook'}
                     </button>
                   </div>
                 </div>
@@ -1958,8 +2206,8 @@ export const SettingsModal: React.FC<SettingsProps> = ({
                       <h4 className="text-xs font-medium text-white">Network Egress Monitor</h4>
                       <p className="text-[11px] text-slate-400 mt-0.5">Real-time socket verification of zero outbound telemetry packets.</p>
                     </div>
-                    <span className="px-3 py-1 rounded-full bg-emerald-500/10 text-emerald-400 border border-emerald-500/20 text-xs font-medium flex items-center gap-1.5">
-                      <ShieldCheck size={13} />
+                    <span className="px-3 py-1 rounded-full bg-white/5 text-slate-300 border border-white/10 text-xs font-medium flex items-center gap-1.5">
+                      <ShieldCheck size={13} className="text-slate-400" />
                       0 Outbound Packets
                     </span>
                   </div>
@@ -2095,139 +2343,6 @@ export const SettingsModal: React.FC<SettingsProps> = ({
         </div>
       )}
 
-      {/* Share Activity Modal */}
-      {isShareModalOpen && (
-        <div className="share-modal-overlay fixed inset-0 z-50 flex flex-col items-center justify-center p-6 animate-fadeIn">
-          {/* Close Button */}
-          <button 
-            type="button"
-            onClick={() => setIsShareModalOpen(false)}
-            className="absolute top-6 right-6 p-2.5 opacity-60 hover:opacity-100 transition-opacity cursor-pointer rounded-full"
-          >
-            <X size={22} />
-          </button>
-
-          <h2 className="text-xl font-medium mb-8 tracking-tight">Share your activity</h2>
-
-          {/* Activity Share Preview Card */}
-          <div className="share-modal-card w-full max-w-[460px] rounded-3xl p-6 shadow-2xl space-y-6 animate-scaleIn">
-            
-            {/* Header Identity Row */}
-            <div className="flex items-center justify-between">
-              <div className="flex items-center gap-3">
-                <div className="w-10 h-10 rounded-full bg-[#10a37f] flex items-center justify-center text-sm font-semibold text-white shadow-sm">
-                  {getInitials(displayName)}
-                </div>
-                <div>
-                  <h3 className="text-sm font-semibold">{displayName}</h3>
-                  <p className="text-xs opacity-60">{username}</p>
-                </div>
-              </div>
-
-              <div className="flex items-center gap-1.5 font-medium text-xs">
-                <svg className="w-4 h-4 text-emerald-500" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5">
-                  <path d="M12 2L2 7l10 5 10-5-10-5zM2 17l10 5 10-5M2 12l10 5 10-5" />
-                </svg>
-                <span>VaultDoc</span>
-              </div>
-            </div>
-
-            {/* Contribution Grid Preview */}
-            <div className="grid grid-cols-[repeat(26,minmax(0,1fr))] grid-rows-7 gap-[3px] py-2">
-              {Array.from({ length: 182 }).map((_, i) => (
-                <div key={i} className="profile-grid-dot h-2.5 rounded-[2px]" />
-              ))}
-            </div>
-
-            {/* Bottom Metrics Bar */}
-            <div className="grid grid-cols-4 gap-2 pt-3 border-t border-black/5 dark:border-white/5 text-center">
-              <div>
-                <div className="text-sm font-semibold">0</div>
-                <div className="text-[10px] opacity-60 mt-0.5 lowercase font-normal">lifetime tokens</div>
-              </div>
-              <div>
-                <div className="text-sm font-semibold">0</div>
-                <div className="text-[10px] opacity-60 mt-0.5 lowercase font-normal">peak day</div>
-              </div>
-              <div>
-                <div className="text-sm font-semibold">0 days</div>
-                <div className="text-[10px] opacity-60 mt-0.5 lowercase font-normal">current streak</div>
-              </div>
-              <div>
-                <div className="text-sm font-semibold">0 days</div>
-                <div className="text-[10px] opacity-60 mt-0.5 lowercase font-normal">longest streak</div>
-              </div>
-            </div>
-
-          </div>
-
-          {/* Social Platform Icons */}
-          <div className="flex items-center gap-6 mt-8">
-            {/* X */}
-            <button 
-              type="button" 
-              onClick={() => handleSharePlatform('X')}
-              className="flex flex-col items-center gap-2 group cursor-pointer"
-            >
-              <div className="share-social-icon w-12 h-12 rounded-full flex items-center justify-center shadow-md group-hover:scale-105 transition-transform">
-                <svg className="w-5 h-5 fill-current" viewBox="0 0 24 24">
-                  <path d="M18.244 2.25h3.308l-7.227 8.26 8.502 11.24H16.17l-5.214-6.817L4.99 21.75H1.68l7.73-8.835L1.254 2.25H8.08l4.713 6.231zm-1.161 17.52h1.833L7.084 4.126H5.117z"/>
-                </svg>
-              </div>
-              <span className="text-xs opacity-70 group-hover:opacity-100 transition-opacity">
-                {shareFeedback === 'X' ? 'Copied!' : 'X'}
-              </span>
-            </button>
-
-            {/* LinkedIn */}
-            <button 
-              type="button" 
-              onClick={() => handleSharePlatform('LinkedIn')}
-              className="flex flex-col items-center gap-2 group cursor-pointer"
-            >
-              <div className="share-social-icon w-12 h-12 rounded-full flex items-center justify-center shadow-md group-hover:scale-105 transition-transform">
-                <svg className="w-5 h-5 fill-current" viewBox="0 0 24 24">
-                  <path d="M20.447 20.452h-3.554v-5.569c0-1.328-.027-3.037-1.852-3.037-1.853 0-2.136 1.445-2.136 2.939v5.667H9.351V9h3.414v1.561h.046c.477-.9 1.637-1.85 3.37-1.85 3.601 0 4.267 2.37 4.267 5.455v6.286zM5.337 7.433c-1.144 0-2.063-.926-2.063-2.065 0-1.138.92-2.063 2.063-2.063 1.14 0 2.064.925 2.064 2.063 0 1.139-.925 2.065-2.064 2.065zm1.782 13.019H3.555V9h3.564v11.452zM22.225 0H1.771C.792 0 0 .774 0 1.729v20.542C0 23.227.792 24 1.771 24h20.451C23.2 24 24 23.227 24 22.271V1.729C24 .774 23.2 0 22.222 0h.003z"/>
-                </svg>
-              </div>
-              <span className="text-xs opacity-70 group-hover:opacity-100 transition-opacity">
-                {shareFeedback === 'LinkedIn' ? 'Copied!' : 'LinkedIn'}
-              </span>
-            </button>
-
-            {/* Reddit */}
-            <button 
-              type="button" 
-              onClick={() => handleSharePlatform('Reddit')}
-              className="flex flex-col items-center gap-2 group cursor-pointer"
-            >
-              <div className="share-social-icon w-12 h-12 rounded-full flex items-center justify-center shadow-md group-hover:scale-105 transition-transform">
-                <svg className="w-5 h-5 fill-current" viewBox="0 0 24 24">
-                  <path d="M12 0A12 12 0 0 0 0 12a12 12 0 0 0 12 12 12 12 0 0 0 12-12A12 12 0 0 0 12 0zm5.01 4.744c.688 0 1.25.56 1.25 1.249a1.25 1.25 0 0 1-2.498.056l-2.597-.547-.8 3.747c1.824.07 3.48.632 4.674 1.488.308-.309.73-.491 1.207-.491.968 0 1.754.786 1.754 1.754 0 .716-.435 1.333-1.01 1.614a3.111 3.111 0 0 1 .042.52c0 2.694-3.13 4.87-7.004 4.87-3.874 0-7.004-2.176-7.004-4.87 0-.183.015-.366.043-.534A1.748 1.748 0 0 1 4.028 12c0-.968.786-1.754 1.754-1.754.463 0 .898.196 1.207.49 1.207-.883 2.878-1.43 4.744-1.487l.885-4.182a.342.342 0 0 1 .14-.197.35.35 0 0 1 .238-.042l2.906.617a1.214 1.214 0 0 1 1.108-.701z"/>
-                </svg>
-              </div>
-              <span className="text-xs opacity-70 group-hover:opacity-100 transition-opacity">
-                {shareFeedback === 'Reddit' ? 'Copied!' : 'Reddit'}
-              </span>
-            </button>
-
-            {/* Save */}
-            <button 
-              type="button" 
-              onClick={() => handleSharePlatform('Save')}
-              className="flex flex-col items-center gap-2 group cursor-pointer"
-            >
-              <div className="share-social-icon w-12 h-12 rounded-full flex items-center justify-center shadow-md group-hover:scale-105 transition-transform">
-                <Download size={20} />
-              </div>
-              <span className="text-xs opacity-70 group-hover:opacity-100 transition-opacity">
-                {shareFeedback === 'Save' ? 'Saved!' : 'Save'}
-              </span>
-            </button>
-          </div>
-
-        </div>
-      )}
     </div>
   );
 };

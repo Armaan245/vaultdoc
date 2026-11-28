@@ -9,7 +9,6 @@ import {
   FileCode, 
   GitCommit, 
   FlaskConical, 
-  Sparkles,
   CheckCircle2,
   AlertTriangle
 } from 'lucide-react';
@@ -369,7 +368,7 @@ export const PrePRStudio = ({
                       <div className="bg-white/[0.02] border border-white/10 rounded-xl p-3.5">
                         <div className="flex items-center justify-between mb-1.5">
                           <span className="text-[10px] font-semibold text-emerald-400 uppercase tracking-wider flex items-center gap-1">
-                            <Sparkles className="w-3 h-3" /> Shift-Left Fix Recommendation
+                            <ShieldCheck className="w-3 h-3" /> Shift-Left Fix Recommendation
                           </span>
                           <button
                             onClick={(e) => {

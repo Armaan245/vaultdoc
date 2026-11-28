@@ -19,7 +19,6 @@ import {
   Settings,
   Shield,
   Cpu,
-  LogOut,
   Database,
   Check,
   FileCode,
@@ -32,7 +31,8 @@ import {
   GitBranch,
   Share2,
   FolderMinus,
-  CircleDot
+  CircleDot,
+  BookOpen
 } from 'lucide-react';
 
 import { 
@@ -48,7 +48,7 @@ import {
   forkChatSession
 } from '../services/chatSessions';
 
-export type ActivityTab = 'chat' | 'docs' | 'architecture' | 'spec' | 'audit' | 'tests' | 'git';
+export type ActivityTab = 'chat' | 'docs' | 'repo-docs' | 'architecture' | 'spec' | 'audit' | 'tests' | 'git';
 
 interface ActivityDockProps {
   activeTab: ActivityTab;
@@ -95,6 +95,7 @@ export const ActivityDock = ({
   const [editingSessionId, setEditingSessionId] = useState<string | null>(null);
   const [editingTitle, setEditingTitle] = useState<string>('');
   const [toastMessage, setToastMessage] = useState<string | null>(null);
+  const [profileName, setProfileName] = useState<string>(() => localStorage.getItem('vaultdoc_profile_name') || 'Local Developer');
   const [dragState, setDragState] = useState<{ sessionId: string; title: string; x: number; y: number } | null>(null);
   const [dragOverProjectId, setDragOverProjectId] = useState<string | null>(null);
   const [dragOverRecents, setDragOverRecents] = useState<boolean>(false);
@@ -218,6 +219,26 @@ export const ActivityDock = ({
     };
   }, []);
 
+  const profileInitials = useMemo(() => {
+    const parts = profileName.trim().split(/\s+/).filter(Boolean);
+    if (parts.length >= 2) {
+      return (parts[0][0] + parts[parts.length - 1][0]).toUpperCase();
+    }
+    return profileName.slice(0, 2).toUpperCase() || 'LD';
+  }, [profileName]);
+
+  useEffect(() => {
+    const handleProfileSync = () => {
+      setProfileName(localStorage.getItem('vaultdoc_profile_name') || 'Local Developer');
+    };
+    window.addEventListener('vaultdoc_profile_change', handleProfileSync);
+    window.addEventListener('storage', handleProfileSync);
+    return () => {
+      window.removeEventListener('vaultdoc_profile_change', handleProfileSync);
+      window.removeEventListener('storage', handleProfileSync);
+    };
+  }, []);
+
   const helpMenuRef = useRef<HTMLDivElement>(null);
   const profileMenuRef = useRef<HTMLDivElement>(null);
   const contextMenuRef = useRef<HTMLDivElement>(null);
@@ -230,6 +251,7 @@ export const ActivityDock = ({
     { id: 'spec', label: 'Ticket Specs', icon: FileCode },
     { id: 'tests', label: 'Test Suites', icon: FlaskConical },
     { id: 'git', label: 'Git Sync', icon: GitPullRequest },
+    { id: 'repo-docs', label: 'Repo Docs', icon: BookOpen },
   ];
 
   useEffect(() => {
@@ -732,11 +754,11 @@ export const ActivityDock = ({
           {/* Header Profile Identity */}
           <div className="flex items-center gap-2.5 px-2 py-2 mb-1 border-b border-white/[0.06]">
             <div className="w-7 h-7 rounded-full bg-[#10a37f] text-white flex items-center justify-center text-xs font-semibold flex-shrink-0">
-              AM
+              {profileInitials}
             </div>
             <div className="min-w-0">
-              <p className="font-medium text-white text-xs truncate">Armaan Mujawar</p>
-              <p className="text-[10px] text-slate-500 truncate">Local Air-Gapped Admin</p>
+              <p className="font-medium text-white text-xs truncate">{profileName}</p>
+              <p className="text-[10px] text-slate-500 truncate">Local Air-Gapped Workspace</p>
             </div>
           </div>
 
@@ -753,7 +775,7 @@ export const ActivityDock = ({
               className="w-full flex items-center justify-between px-2.5 py-1.5 rounded-xl hover:bg-white/5 hover:text-white transition-colors cursor-pointer text-left group"
             >
               <div className="flex items-center gap-2">
-                <Cpu size={14} className="text-sky-400" />
+                <Cpu size={14} className="text-slate-400" />
                 <span>Local Engine Health</span>
               </div>
               <ChevronRight size={13} className="text-slate-500 group-hover:text-slate-300" />
@@ -762,10 +784,10 @@ export const ActivityDock = ({
             {/* Zero-Egress Privacy Mode */}
             <div className="flex items-center justify-between px-2.5 py-1.5 rounded-xl text-left">
               <div className="flex items-center gap-2">
-                <Shield size={14} className="text-emerald-400" />
+                <Shield size={14} className="text-slate-400" />
                 <span>Air-Gapped Privacy</span>
               </div>
-              <span className="text-[10px] px-1.5 py-0.5 rounded bg-emerald-500/10 text-emerald-400 font-mono flex items-center gap-1 border border-emerald-500/20">
+              <span className="text-[10px] px-1.5 py-0.5 rounded bg-white/5 text-slate-400 font-mono flex items-center gap-1 border border-white/10">
                 <Check size={10} /> Active
               </span>
             </div>
@@ -780,10 +802,10 @@ export const ActivityDock = ({
               className="w-full flex items-center justify-between px-2.5 py-1.5 rounded-xl hover:bg-white/5 hover:text-white transition-colors cursor-pointer text-left group"
             >
               <div className="flex items-center gap-2">
-                <Database size={14} className="text-purple-400" />
-                <span>LanceDB Vector Index</span>
+                <Database size={14} className="text-slate-400" />
+                <span>Local AST Symbol Index</span>
               </div>
-              <span className="text-[10px] text-slate-500 font-mono">512-dim</span>
+              <span className="text-[10px] text-slate-500 font-mono">AST</span>
             </button>
 
             {/* Archived Chats in Profile Popover */}
@@ -796,7 +818,7 @@ export const ActivityDock = ({
               className="w-full flex items-center justify-between px-2.5 py-1.5 rounded-xl hover:bg-white/5 hover:text-white transition-colors cursor-pointer text-left group"
             >
               <div className="flex items-center gap-2">
-                <Archive size={14} className="text-amber-400" />
+                <Archive size={14} className="text-slate-400" />
                 <span>Archived Chats</span>
               </div>
               <span className="text-[10px] text-slate-400 font-mono px-1.5 py-0.5 bg-white/5 rounded-full">
@@ -820,19 +842,6 @@ export const ActivityDock = ({
                 <span>Settings</span>
               </div>
               <kbd className="text-[10px] font-mono text-slate-500 bg-white/5 px-1 rounded">Ctrl+,</kbd>
-            </button>
-
-            {/* Log out */}
-            <button
-              type="button"
-              onClick={() => {
-                setIsProfileMenuOpen(false);
-                handleNewSession();
-              }}
-              className="w-full flex items-center gap-2 px-2.5 py-1.5 rounded-xl hover:bg-rose-500/10 text-slate-400 hover:text-rose-300 transition-colors cursor-pointer text-left"
-            >
-              <LogOut size={14} />
-              <span>Log out</span>
             </button>
 
           </div>
@@ -944,10 +953,10 @@ export const ActivityDock = ({
             }`}
           >
             <div className="w-6 h-6 rounded-full bg-[#10a37f] text-white flex items-center justify-center text-[10px] font-semibold flex-shrink-0">
-              AM
+              {profileInitials}
             </div>
             <span className="text-xs font-medium text-slate-200 truncate group-hover:text-white font-sans">
-              Armaan Mujawar
+              {profileName}
             </span>
           </button>
 

@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import {
   FileSignature,
-  Sparkles,
+  FileText,
   HelpCircle,
   Copy,
   Check,
@@ -80,7 +80,7 @@ export const TicketSpecStudio = ({
                 </>
               ) : (
                 <>
-                  <Sparkles className={`w-3.5 h-3.5 ${canAnalyze ? 'fill-slate-950 text-slate-950' : 'text-slate-500'}`} />
+                  <FileText className={`w-3.5 h-3.5 ${canAnalyze ? 'text-slate-950' : 'text-slate-500'}`} />
                   <span>Analyze & Clarify Spec</span>
                 </>
               )}

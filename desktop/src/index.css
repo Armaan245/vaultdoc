@@ -17,15 +17,58 @@
 }
 
 @layer base {
-  body {
-    background-color: #0B0C10;
-    color: var(--color-vault-textBody, #94A3B8);
-    font-family: ui-sans-serif, system-ui, sans-serif, "Apple Color Emoji", "Segoe UI Emoji", "Segoe UI Symbol", "Noto Color Emoji";
+  html, body, #root {
+    height: 100%;
+    width: 100%;
     margin: 0;
     padding: 0;
     overflow: hidden;
+    background-color: var(--bg-primary, #212121);
+  }
+
+  body {
+    background-color: var(--bg-primary, #212121);
+    color: var(--text-primary, #94A3B8);
+    font-family: var(--ui-font, ui-sans-serif, system-ui, sans-serif);
+    font-size: var(--ui-font-size, 14px);
+    font-weight: var(--ui-font-weight, 400);
     user-select: none;
     -webkit-user-select: none;
+  }
+
+  code, pre, .font-mono {
+    font-family: var(--code-font, ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace);
+    font-size: var(--code-font-size, 12px);
+  }
+
+  input[type="range"] {
+    accent-color: var(--accent-color, #339CFF);
+  }
+
+  input[type="range"].vault-slider {
+    -webkit-appearance: none;
+    appearance: none;
+    height: 6px;
+    border-radius: 9999px;
+    outline: none;
+  }
+
+  input[type="range"].vault-slider::-webkit-slider-thumb {
+    -webkit-appearance: none;
+    appearance: none;
+    width: 16px;
+    height: 16px;
+    border-radius: 50%;
+    background: #ffffff;
+    border: 2px solid var(--accent-color, #339CFF);
+    box-shadow: 0 1px 4px rgba(0, 0, 0, 0.25);
+    cursor: pointer;
+    transition: transform 0.15s ease, box-shadow 0.15s ease;
+  }
+
+  input[type="range"].vault-slider::-webkit-slider-thumb:hover {
+    transform: scale(1.12);
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.3);
   }
   
   h1, h2, h3, h4, h5, h6 {
@@ -79,7 +122,7 @@
 }
 
 .toggle-checkbox:checked {
-  background-color: #3b82f6;
+  background-color: var(--accent-color, #3b82f6);
 }
 
 .toggle-checkbox::before {
@@ -97,6 +140,18 @@
 
 .toggle-checkbox:checked::before {
   transform: translateX(16px);
+}
+
+html.light .toggle-checkbox {
+  background-color: #d4d4d8 !important;
+}
+
+html.light .toggle-checkbox:hover {
+  background-color: #a1a1aa !important;
+}
+
+html.light .toggle-checkbox:checked {
+  background-color: var(--accent-color, #3b82f6) !important;
 }
 
 
@@ -572,8 +627,8 @@ html.light .sidebar-container {
 }
 
 html.light main {
-  background-color: #fdf8fb !important;
-  color: #18181b !important;
+  background-color: var(--bg-primary, #fdf8fb) !important;
+  color: var(--text-primary, #18181b) !important;
 }
 
 /* Light mode backgrounds for specific dark tailwind classes */
@@ -582,7 +637,75 @@ html.light .bg-\[\#111114\],
 html.light .bg-\[\#0B0C10\],
 html.light .bg-\[\#0b0c10\],
 html.light .bg-\[\#1a1a1e\] {
-  background-color: #fdf8fb !important;
+  background-color: var(--bg-primary, #fdf8fb) !important;
+}
+
+html.dark aside,
+html.dark .sidebar-container {
+  background-color: color-mix(in srgb, var(--bg-primary, #212121) 80%, #000000) !important;
+  border-color: rgba(255, 255, 255, 0.06) !important;
+}
+
+html.dark .bg-\[\#141416\] {
+  background-color: color-mix(in srgb, var(--bg-primary, #212121) 88%, #000000) !important;
+  border-color: rgba(255, 255, 255, 0.04) !important;
+}
+
+html.dark main,
+html.dark .bg-\[\#131316\],
+html.dark .bg-\[\#111114\],
+html.dark .bg-\[\#0B0C10\],
+html.dark .bg-\[\#0b0c10\] {
+  background-color: var(--bg-primary, #212121) !important;
+}
+
+html.dark .bg-\[\#242428\] {
+  background-color: #2F2F2F !important;
+  border-color: rgba(255, 255, 255, 0.08) !important;
+}
+
+html.dark .bg-\[\#1c1c1f\] {
+  background-color: #141414 !important;
+  border-color: rgba(255, 255, 255, 0.08) !important;
+}
+
+html.dark .bg-\[\#18181c\],
+html.dark .bg-\[\#1c1c20\],
+html.dark .bg-\[\#16171B\],
+html.dark .bg-\[\#18181D\],
+html.dark .bg-\[\#1e1e24\],
+html.dark .bg-\[\#161619\] {
+  background-color: #242424 !important;
+  border-color: rgba(255, 255, 255, 0.08) !important;
+}
+
+html.use-pointer-cursors button,
+html.use-pointer-cursors [role="button"],
+html.use-pointer-cursors a,
+html.use-pointer-cursors select,
+html.use-pointer-cursors input[type="checkbox"] {
+  cursor: pointer !important;
+}
+
+html.reduce-motion *,
+html.reduce-motion *::before,
+html.reduce-motion *::after {
+  animation-duration: 0.001ms !important;
+  animation-iteration-count: 1 !important;
+  transition-duration: 0.001ms !important;
+}
+
+@keyframes vaultdoc-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.vaultdoc-spin,
+html.reduce-motion .vaultdoc-spin {
+  animation: vaultdoc-spin 0.9s linear infinite !important;
+  animation-duration: 0.9s !important;
+  animation-iteration-count: infinite !important;
 }
 
 html.light .bg-\[\#141416\],
@@ -980,6 +1103,116 @@ html.light .share-social-icon {
   background-color: #18181b !important;
   color: #ffffff !important;
   border: none !important;
+}
+
+/* Studio Dark Surfaces & Cards in Light Mode (Ticket Specs, Test Suites, Git Sync, Architecture, Titlebar Popover) */
+html.light .bg-\[\#0A0B10\],
+html.light .bg-\[\#0B0C10\],
+html.light .bg-\[\#111114\],
+html.light .bg-\[\#121215\],
+html.light .bg-\[\#141418\],
+html.light .bg-\[\#16171B\],
+html.light .bg-\[\#18181D\],
+html.light .bg-\[\#181920\] {
+  background-color: #ffffff !important;
+  color: #18181b !important;
+}
+
+html.light .bg-\[\#222328\] {
+  background-color: #e2e8f0 !important;
+  color: #475569 !important;
+}
+
+html.light .bg-\[\#3e3e42\] {
+  background-color: #e4e4e7 !important;
+  color: #71717a !important;
+}
+
+html.light .bg-\[\#3e3e42\]:hover {
+  background-color: #d4d4d8 !important;
+  color: #18181b !important;
+}
+
+html.light .bg-\[\#242428\] .bg-white.text-black {
+  background-color: #18181b !important;
+  color: #ffffff !important;
+}
+
+html.light .bg-\[\#242428\] .bg-white.text-black svg.fill-black {
+  fill: #ffffff !important;
+}
+
+/* Chat Code Blocks in Light Mode */
+html.light .chat-code-block {
+  background-color: #f8fafc !important;
+  border-color: #e2e8f0 !important;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.03) !important;
+}
+
+html.light .chat-code-header {
+  background-color: #f1f5f9 !important;
+  border-color: #e2e8f0 !important;
+  color: #475569 !important;
+}
+
+html.light .chat-code-header button {
+  color: #475569 !important;
+}
+
+html.light .chat-code-header button:hover {
+  background-color: rgba(0, 0, 0, 0.06) !important;
+  color: #0f172a !important;
+}
+
+html.light .chat-code-pre,
+html.light .chat-code-pre code {
+  color: #1e293b !important;
+  background: transparent !important;
+}
+
+html.light .bg-\[\#0D0E14\]\/40,
+html.light .bg-white\/\[0\.01\],
+html.light .bg-white\/\[0\.02\],
+html.light .bg-white\/\[0\.04\] {
+  background-color: #f8f9fa !important;
+}
+
+html.light .bg-black\/10,
+html.light .bg-black\/20,
+html.light .bg-black\/30,
+html.light .bg-black\/40,
+html.light .bg-black\/50 {
+  background-color: #f1f5f9 !important;
+  color: #18181b !important;
+}
+
+html.light .bg-black\/70,
+html.light .bg-black\/80,
+html.light .bg-black\/90 {
+  background-color: #ffffff !important;
+  color: #18181b !important;
+  border-color: rgba(0, 0, 0, 0.1) !important;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.08) !important;
+}
+
+html.light .text-slate-200,
+html.light .text-slate-300 {
+  color: #27272a !important;
+}
+
+html.light .text-sky-300,
+html.light .text-sky-400 {
+  color: #0284c7 !important;
+}
+
+html.light .text-emerald-200,
+html.light .text-emerald-300 {
+  color: #047857 !important;
+}
+
+html.light .border-white\/5,
+html.light .border-white\/10 {
+  border-color: rgba(0, 0, 0, 0.09) !important;
 }
 
 

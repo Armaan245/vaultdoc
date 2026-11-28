@@ -12,7 +12,6 @@ import {
   Cpu, 
   FileCode,
   Square,
-  Sparkles,
   X,
   ArrowRight,
   ArrowDownRight,
@@ -58,9 +57,23 @@ export const ArchitectureStudio = ({
   const [isInspectionDrawerOpen, setIsInspectionDrawerOpen] = useState(false);
   const [isBriefModalOpen, setIsBriefModalOpen] = useState(false);
   const [briefTab, setBriefTab] = useState<'preview' | 'raw'>('preview');
-  const [activeTierFilter, setActiveTierFilter] = useState<ArchitectureLayerId | 'all'>('all');
   const [svgContent, setSvgContent] = useState<string>('');
   const [renderError, setRenderError] = useState<string | null>(null);
+  const [isLightMode, setIsLightMode] = useState<boolean>(() =>
+    typeof document !== 'undefined' && document.documentElement.classList.contains('light')
+  );
+
+  useEffect(() => {
+    const syncTheme = () => {
+      setIsLightMode(document.documentElement.classList.contains('light'));
+    };
+    window.addEventListener('vaultdoc_theme_change', syncTheme);
+    window.addEventListener('storage', syncTheme);
+    return () => {
+      window.removeEventListener('vaultdoc_theme_change', syncTheme);
+      window.removeEventListener('storage', syncTheme);
+    };
+  }, []);
 
   const containerRef = useRef<HTMLDivElement>(null);
   const svgWrapperRef = useRef<HTMLDivElement>(null);
@@ -74,33 +87,7 @@ export const ArchitectureStudio = ({
         ? model.archDiagram 
         : model.flowDiagram;
 
-  // Initialize Mermaid with clean dark theme
-  useEffect(() => {
-    mermaid.initialize({
-      startOnLoad: false,
-      theme: 'dark',
-      themeVariables: {
-        darkMode: true,
-        background: '#131316',
-        primaryColor: '#1e293b',
-        primaryTextColor: '#f8fafc',
-        primaryBorderColor: '#334155',
-        lineColor: '#64748b',
-        secondaryColor: '#1e293b',
-        tertiaryColor: '#0f172a',
-        fontFamily: 'ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace',
-        fontSize: '13px'
-      },
-      securityLevel: 'loose',
-      flowchart: {
-        useMaxWidth: false,
-        htmlLabels: true,
-        curve: 'basis'
-      }
-    });
-  }, []);
-
-  // Render diagram to SVG
+  // Render diagram to SVG with theme-aware Mermaid styling
   useEffect(() => {
     let isMounted = true;
     const renderDiagram = async () => {
@@ -110,6 +97,46 @@ export const ArchitectureStudio = ({
       }
       try {
         setRenderError(null);
+        mermaid.initialize({
+          startOnLoad: false,
+          theme: isLightMode ? 'base' : 'dark',
+          themeVariables: isLightMode
+            ? {
+                darkMode: false,
+                background: '#ffffff',
+                primaryColor: '#ffffff',
+                primaryTextColor: '#18181b',
+                primaryBorderColor: '#cbd5e1',
+                lineColor: '#64748b',
+                secondaryColor: '#f8fafc',
+                tertiaryColor: '#f1f5f9',
+                clusterBkg: '#f8fafc',
+                clusterBorder: '#cbd5e1',
+                fontFamily: 'ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace',
+                fontSize: '13px'
+              }
+            : {
+                darkMode: true,
+                background: '#131316',
+                primaryColor: '#1e293b',
+                primaryTextColor: '#f8fafc',
+                primaryBorderColor: '#334155',
+                lineColor: '#64748b',
+                secondaryColor: '#1e293b',
+                tertiaryColor: '#0f172a',
+                fontFamily: 'ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace',
+                fontSize: '13px'
+              },
+          securityLevel: 'loose',
+          flowchart: {
+            useMaxWidth: false,
+            htmlLabels: true,
+            curve: 'basis'
+          },
+          sequence: {
+            useMaxWidth: false
+          }
+        });
         const uniqueId = `mermaid-svg-${Date.now()}`;
         const { svg } = await mermaid.render(uniqueId, currentDiagram);
         if (isMounted) {
@@ -127,7 +154,7 @@ export const ArchitectureStudio = ({
     return () => {
       isMounted = false;
     };
-  }, [currentDiagram, activeView]);
+  }, [currentDiagram, activeView, isLightMode]);
 
   // Set default selected node when model loads if none is selected
   useEffect(() => {
@@ -241,12 +268,6 @@ export const ArchitectureStudio = ({
   const handleSelectNode = (node: ArchitectureNode) => {
     setSelectedNode(node);
     setIsInspectionDrawerOpen(true);
-    if (onSelectNodeCitation) {
-      onSelectNodeCitation({
-        file: node.filePath || 'desktop/src/App.tsx',
-        symbol: node.symbol || node.label
-      });
-    }
   };
 
   const getLayerIcon = (layerId: ArchitectureLayerId, className = "w-3.5 h-3.5") => {
@@ -287,11 +308,6 @@ export const ArchitectureStudio = ({
         );
     }
   };
-
-  const filteredShelfNodes = model.nodes.filter(n => {
-    if (activeTierFilter === 'all') return true;
-    return n.layer === activeTierFilter;
-  });
 
   return (
     <div className="flex-1 h-full bg-[#131316] flex flex-col relative overflow-hidden select-none font-sans">
@@ -354,33 +370,33 @@ export const ArchitectureStudio = ({
         </div>
 
         {/* Right Clean Action Buttons */}
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-2 flex-shrink-0">
           
           {/* PRIMARY BUTTON: Clean White Matte Action Button */}
           <button
             onClick={() => setIsBriefModalOpen(true)}
-            className="flex items-center gap-1.5 font-medium text-xs px-3.5 py-1.5 rounded-lg bg-white hover:bg-slate-200 text-slate-950 transition-all cursor-pointer shadow-sm active:scale-95"
+            className="flex items-center gap-1.5 font-medium text-xs px-3 py-1.5 rounded-lg bg-white hover:bg-slate-200 text-slate-950 transition-all cursor-pointer shadow-sm active:scale-95 whitespace-nowrap"
             title="Generate standard System Design Primer architecture report"
           >
-            <Sparkles className="w-3.5 h-3.5 fill-slate-950 text-slate-950" />
-            <span>Generate Architecture Brief</span>
+            <FileText className="w-3.5 h-3.5 text-slate-950" />
+            <span>Brief</span>
           </button>
 
           <button
             onClick={handleExportSvg}
-            className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-medium bg-white/5 hover:bg-white/10 text-slate-300 hover:text-white border border-white/5 transition-all cursor-pointer"
+            className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-medium bg-white/5 hover:bg-white/10 text-slate-300 hover:text-white border border-white/5 transition-all cursor-pointer whitespace-nowrap"
             title="Download vector SVG file"
           >
             <Download className="w-3.5 h-3.5 text-slate-400" />
-            <span className="hidden sm:inline">Export SVG</span>
+            <span className="hidden sm:inline">SVG</span>
           </button>
 
           <button
             onClick={handleCopyMermaid}
-            className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-medium bg-white/5 hover:bg-white/10 text-slate-300 hover:text-white border border-white/5 transition-all cursor-pointer"
+            className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-medium bg-white/5 hover:bg-white/10 text-slate-300 hover:text-white border border-white/5 transition-all cursor-pointer whitespace-nowrap"
             title="Copy raw Mermaid markup"
           >
-            {copiedMermaid ? <Check className="w-3.5 h-3.5 text-emerald-400" /> : <Copy className="w-3.5 h-3.5 text-slate-400" />}
+            {copiedMermaid ? <Check className="w-3.5 h-3.5 text-slate-300" /> : <Copy className="w-3.5 h-3.5 text-slate-400" />}
             <span className="hidden sm:inline">{copiedMermaid ? 'Copied' : 'Mermaid'}</span>
           </button>
         </div>
@@ -399,29 +415,6 @@ export const ArchitectureStudio = ({
           onWheel={handleWheel}
           className="flex-1 h-full cursor-grab active:cursor-grabbing flex items-center justify-center relative overflow-hidden bg-[#131316] bg-[radial-gradient(rgba(255,255,255,0.06)_1px,transparent_1px)] [background-size:24px_24px]"
         >
-          {/* Floating Top Right Legend (Matte Slate Card) */}
-          <div className="absolute top-4 right-4 z-10 bg-[#16171B] border border-white/10 rounded-xl px-3.5 py-2.5 shadow-xl flex flex-col gap-2 pointer-events-none print:hidden">
-            <div className="text-[10px] font-semibold text-slate-400 uppercase tracking-wider mb-0.5">
-              System Design Tiers
-            </div>
-            <div className="flex items-center gap-2 text-[11px] font-medium text-slate-300">
-              <div className="w-2 h-2 rounded-full bg-sky-400" />
-              <span>L1: Ingress & Gateways</span>
-            </div>
-            <div className="flex items-center gap-2 text-[11px] font-medium text-slate-300">
-              <div className="w-2 h-2 rounded-full bg-indigo-400" />
-              <span>L2: Domain & Business</span>
-            </div>
-            <div className="flex items-center gap-2 text-[11px] font-medium text-slate-300">
-              <div className="w-2 h-2 rounded-full bg-emerald-400" />
-              <span>L3: Data Persistence</span>
-            </div>
-            <div className="flex items-center gap-2 text-[11px] font-medium text-slate-300">
-              <div className="w-2 h-2 rounded-full bg-amber-400" />
-              <span>L4: External Egress</span>
-            </div>
-          </div>
-
           {/* Floating Bottom Right Vertical Zoom Bar */}
           <div className="absolute bottom-5 right-5 z-10 flex flex-col items-center bg-[#16171B] border border-white/10 rounded-xl p-1 shadow-xl gap-1 print:hidden">
             <button
@@ -479,7 +472,7 @@ export const ArchitectureStudio = ({
                 transformOrigin: 'center center',
                 transition: isDragging ? 'none' : 'transform 0.08s ease-out'
               }}
-              className="p-8 select-none pointer-events-auto transition-transform flex items-center justify-center"
+              className="p-8 select-none pointer-events-auto transition-transform flex items-center justify-center [&>svg]:max-w-none [&>svg]:w-auto [&>svg]:min-w-[640px]"
               dangerouslySetInnerHTML={{ __html: svgContent }}
             />
           )}
@@ -487,7 +480,7 @@ export const ArchitectureStudio = ({
 
         {/* 2. ARCHITECTURE NODE INSPECTION DRAWER (Slide-out panel) */}
         {isInspectionDrawerOpen && selectedNode && (
-          <div className="w-96 border-l border-white/[0.06] bg-[#16171B] flex flex-col h-full z-30 shadow-2xl flex-shrink-0 animate-in slide-in-from-right duration-200">
+          <div className="w-80 border-l border-white/[0.06] bg-[#16171B] flex flex-col h-full z-30 shadow-2xl flex-shrink-0 animate-in slide-in-from-right duration-200">
             
             {/* Drawer Header */}
             <div className="p-4 border-b border-white/[0.06] flex items-center justify-between bg-black/20">
@@ -720,106 +713,6 @@ export const ArchitectureStudio = ({
 
       </div>
 
-      {/* 3. Flush Bottom AST Node Shelf / Tier Filter Bar */}
-      <div className="border-t border-white/[0.04] bg-[#131316] px-6 py-2.5 z-10 print:hidden flex-shrink-0">
-        <div className="flex items-center justify-between mb-2">
-          <div className="flex items-center gap-2">
-            <Layers className="w-3.5 h-3.5 text-slate-400" />
-            <span className="text-xs font-medium text-slate-300">
-              Architectural Layer Catalog
-            </span>
-            <span className="text-[10px] text-slate-500">
-              (Click any component to inspect interface & Primer checks)
-            </span>
-          </div>
-
-          {/* Clean Segmented Tier Filter Tabs */}
-          <div className="flex items-center gap-0.5 bg-white/5 p-0.5 rounded-lg border border-white/10 text-xs">
-            <button
-              onClick={() => setActiveTierFilter('all')}
-              className={`px-2.5 py-1 rounded-md text-xs font-medium transition-all cursor-pointer ${
-                activeTierFilter === 'all' ? 'bg-white/10 text-white shadow-sm' : 'text-slate-400 hover:text-slate-200'
-              }`}
-            >
-              All ({model.nodes.length})
-            </button>
-            <button
-              onClick={() => setActiveTierFilter('ingress')}
-              className={`px-2.5 py-1 rounded-md text-xs font-medium transition-all cursor-pointer flex items-center gap-1.5 ${
-                activeTierFilter === 'ingress' ? 'bg-white/10 text-white shadow-sm' : 'text-slate-400 hover:text-slate-200'
-              }`}
-            >
-              <DoorOpen className="w-3 h-3" />
-              L1 Ingress ({model.layerBreakdown.ingress.length})
-            </button>
-            <button
-              onClick={() => setActiveTierFilter('domain')}
-              className={`px-2.5 py-1 rounded-md text-xs font-medium transition-all cursor-pointer flex items-center gap-1.5 ${
-                activeTierFilter === 'domain' ? 'bg-white/10 text-white shadow-sm' : 'text-slate-400 hover:text-slate-200'
-              }`}
-            >
-              <Cpu className="w-3 h-3" />
-              L2 Domain ({model.layerBreakdown.domain.length})
-            </button>
-            <button
-              onClick={() => setActiveTierFilter('persistence')}
-              className={`px-2.5 py-1 rounded-md text-xs font-medium transition-all cursor-pointer flex items-center gap-1.5 ${
-                activeTierFilter === 'persistence' ? 'bg-white/10 text-white shadow-sm' : 'text-slate-400 hover:text-slate-200'
-              }`}
-            >
-              <Database className="w-3 h-3" />
-              L3 Data ({model.layerBreakdown.persistence.length})
-            </button>
-            <button
-              onClick={() => setActiveTierFilter('egress')}
-              className={`px-2.5 py-1 rounded-md text-xs font-medium transition-all cursor-pointer flex items-center gap-1.5 ${
-                activeTierFilter === 'egress' ? 'bg-white/10 text-white shadow-sm' : 'text-slate-400 hover:text-slate-200'
-              }`}
-            >
-              <Globe className="w-3 h-3" />
-              L4 Egress ({model.layerBreakdown.egress.length})
-            </button>
-          </div>
-        </div>
-
-        {/* Node citation pills */}
-        <div className="flex items-center gap-2 overflow-x-auto pb-1 custom-scrollbar">
-          {filteredShelfNodes.length === 0 ? (
-            <div className="py-1 px-2 text-xs text-slate-500 font-mono">
-              No components matching the selected tier filter.
-            </div>
-          ) : (
-            filteredShelfNodes.map((node) => {
-              const isSelected = selectedNode?.id === node.id;
-
-              return (
-                <button
-                  key={node.id}
-                  onClick={() => handleSelectNode(node)}
-                  className={`flex-shrink-0 flex items-center gap-2.5 px-3 py-1.5 rounded-xl border text-left transition-all cursor-pointer ${
-                    isSelected
-                      ? 'bg-white/10 border-white/20 text-white shadow-sm font-medium'
-                      : 'bg-white/[0.02] border-white/5 hover:border-white/15 text-slate-300 hover:text-white'
-                  }`}
-                >
-                  <div className="p-1 rounded-lg bg-black/40 border border-white/10">
-                    {getLayerIcon(node.layer, "w-3 h-3")}
-                  </div>
-                  <div className="flex flex-col min-w-0">
-                    <span className="text-[11px] font-medium leading-tight truncate max-w-[130px]">
-                      {node.label}
-                    </span>
-                    <span className="text-[9px] font-mono text-slate-400 truncate max-w-[130px]">
-                      {node.filePath ? node.filePath.split(/[/\\]/).pop() : 'AST Node'}
-                    </span>
-                  </div>
-                </button>
-              );
-            })
-          )}
-        </div>
-      </div>
-
       {/* 4. PRIMER-STRUCTURED BRIEF GENERATOR MODAL */}
       {isBriefModalOpen && (
         <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4 sm:p-6 animate-in fade-in duration-150">
@@ -829,7 +722,7 @@ export const ArchitectureStudio = ({
             <div className="px-6 py-4 border-b border-white/[0.08] flex items-center justify-between bg-black/30">
               <div className="flex items-center gap-3">
                 <div className="w-8 h-8 rounded-xl bg-white/5 border border-white/10 flex items-center justify-center">
-                  <Sparkles className="w-4 h-4 text-slate-200" />
+                  <FileText className="w-4 h-4 text-slate-200" />
                 </div>
                 <div>
                   <h3 className="text-sm font-semibold text-white">

@@ -1,7 +1,6 @@
 import { useState, useEffect } from 'react';
 import { 
   Search, 
-  Sparkles, 
   Copy, 
   Check, 
   X, 
@@ -80,7 +79,7 @@ const RagCard = ({ chunk, onExplain, isFocused = false }: RagCardProps) => {
             className="flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-medium bg-white/5 hover:bg-white/10 text-slate-300 hover:text-white border border-white/10 transition-all cursor-pointer active:scale-95"
             title="Explain code chunk with local LLM"
           >
-            <Sparkles className="w-3 h-3 text-slate-400" />
+            <Code className="w-3 h-3 text-slate-400" />
             <span>Explain</span>
           </button>
           <button
@@ -258,7 +257,7 @@ export const RAGInspector = ({ chunks, focusedTarget, isOpen = true, onClose }: 
           {isGlobalSearch && (
             <div className="flex items-center justify-between px-1">
               <span className="inline-flex items-center gap-1.5 text-[10px] font-medium px-2 py-0.5 rounded-md bg-white/5 text-slate-300 border border-white/10">
-                <Sparkles className="w-3 h-3 text-slate-400" />
+                <Search className="w-3 h-3 text-slate-400" />
                 Local AST Symbol Search
               </span>
               {isSearching && (
@@ -310,7 +309,7 @@ export const RAGInspector = ({ chunks, focusedTarget, isOpen = true, onClose }: 
             <div className="p-4 border-b border-white/[0.08] bg-black/30 flex items-center justify-between">
               <div className="flex items-center gap-2.5">
                 <div className="p-1.5 rounded-lg bg-white/5 border border-white/10 text-slate-300">
-                  <Sparkles className="w-4 h-4" />
+                  <Code className="w-4 h-4" />
                 </div>
                 <div>
                   <h3 className="text-sm font-semibold text-white flex items-center gap-2">
@@ -376,7 +375,7 @@ export const RAGInspector = ({ chunks, focusedTarget, isOpen = true, onClose }: 
               <div className="bg-white/[0.02] border border-white/5 rounded-xl p-4 relative min-h-[160px]">
                 <div className="flex items-center justify-between mb-3 border-b border-white/[0.06] pb-2">
                   <div className="text-xs font-semibold text-white tracking-wide uppercase flex items-center gap-1.5">
-                    <Sparkles className="w-3.5 h-3.5 text-slate-400" />
+                    <Code className="w-3.5 h-3.5 text-slate-400" />
                     Structured AST Analysis
                   </div>
                   {isExplaining && (

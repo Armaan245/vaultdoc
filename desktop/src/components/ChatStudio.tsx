@@ -40,7 +40,7 @@ import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import type { ASTSymbol } from '../services/vaultdoc';
 import { lanceDb } from '../services/vaultdoc';
-import { getStoredProviderConfig, saveProviderConfig } from '../services/ai';
+import { getStoredProviderConfig, saveProviderConfig, getOllamaOptions } from '../services/ai';
 import { 
   type ChatMessage, 
   type ChatSession, 
@@ -55,6 +55,36 @@ import {
 } from '../services/chatSessions';
 
 const ENABLE_EXPERIMENTAL_UI = false;
+
+const CodeBlock = ({ language, code }: { language?: string; code: string }) => {
+  const [copied, setCopied] = useState(false);
+
+  const handleCopyCode = () => {
+    navigator.clipboard.writeText(code);
+    setCopied(true);
+    setTimeout(() => setCopied(false), 1800);
+  };
+
+  return (
+    <div className="chat-code-block my-4 rounded-xl overflow-hidden border border-white/[0.08] bg-[#16161a]">
+      <div className="chat-code-header px-3.5 py-2 bg-[#1f1f24] border-b border-white/[0.06] flex items-center justify-between text-[11px] font-mono text-slate-400">
+        <span className="uppercase tracking-wider text-[10px] font-semibold">{language || 'code'}</span>
+        <button
+          type="button"
+          onClick={handleCopyCode}
+          className="flex items-center gap-1 px-2 py-0.5 rounded-md hover:bg-white/10 text-slate-400 hover:text-white transition-colors cursor-pointer"
+          title="Copy code"
+        >
+          {copied ? <Check size={12} className="text-emerald-400" /> : <Copy size={12} />}
+          <span className="text-[10px] font-sans">{copied ? 'Copied' : 'Copy'}</span>
+        </button>
+      </div>
+      <pre className="chat-code-pre p-3.5 text-xs overflow-x-auto custom-scrollbar text-slate-200 leading-relaxed font-mono m-0">
+        <code>{code}</code>
+      </pre>
+    </div>
+  );
+};
 
 function isCasualChatPrompt(text: string): boolean {
   const cleaned = text.trim().toLowerCase().replace(/[!?.,]+$/g, '');
@@ -512,7 +542,7 @@ Instructions: Provide a clear, comprehensive, and well-structured response in cl
           body: JSON.stringify(
             isOpenAI
               ? { model: config.model || currentModel, messages: [{ role: 'user', content: prompt }], stream: false }
-              : { model: config.model || currentModel, prompt, stream: true }
+              : { model: config.model || currentModel, prompt, stream: true, options: getOllamaOptions(config) }
           ),
           signal: controller.signal
         });
@@ -1140,17 +1170,12 @@ Instructions: Provide a clear, comprehensive, and well-structured response in cl
                             ol: ({ children }) => <ol className="space-y-2 mb-4 pl-4 list-decimal text-[#d6d6dc]">{children}</ol>,
                             li: ({ children }) => <li className="leading-[1.7] text-[#d6d6dc]">{children}</li>,
                             strong: ({ children }) => <strong className="font-semibold text-white">{children}</strong>,
-                            code: ({ node, className, children, ...props }) => {
+                            code: ({ className, children, ...props }) => {
                               const match = /language-(\w+)/.exec(className || '');
-                              return match ? (
-                                <div className="my-4 rounded-xl overflow-hidden border border-white/[0.08] bg-[#16161a]">
-                                  <div className="px-3 py-1.5 bg-[#1f1f24] border-b border-white/5 flex items-center justify-between text-[11px] font-mono text-slate-400">
-                                    <span>{match[1]}</span>
-                                  </div>
-                                  <pre className="p-3 text-xs overflow-x-auto text-sky-200 leading-relaxed font-mono">
-                                    <code>{children}</code>
-                                  </pre>
-                                </div>
+                              const rawCode = String(children).replace(/\n$/, '');
+                              const isBlock = Boolean(match) || rawCode.includes('\n');
+                              return isBlock ? (
+                                <CodeBlock language={match?.[1]} code={rawCode} />
                               ) : (
                                 <code className="px-1.5 py-0.5 rounded bg-white/[0.08] text-sky-300 font-mono text-[12px]" {...props}>
                                   {children}
