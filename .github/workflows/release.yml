@@ -15,7 +15,7 @@ jobs:
       matrix:
         include:
           - platform: windows-latest
-            args: ''
+            args: '--bundles nsis'
             ollama_url: https://github.com/ollama/ollama/releases/latest/download/ollama-windows-amd64.zip
             sidecar_name: ollama-x86_64-pc-windows-msvc.exe
             os_type: windows
