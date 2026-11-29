@@ -18,9 +18,10 @@ import { exportAsMarkdown, exportAsOfflineHtml, exportAsCleanPdf } from '../serv
 interface RepoDocsStudioProps {
   symbols: ASTSymbol[];
   activeProject?: string;
+  projectPath?: string;
 }
 
-export const RepoDocsStudio = ({ symbols = [], activeProject = '' }: RepoDocsStudioProps) => {
+export const RepoDocsStudio = ({ symbols = [], activeProject = '', projectPath }: RepoDocsStudioProps) => {
   const [bundle, setBundle] = useState<RepoDocBundle | null>(null);
   const [isGenerating, setIsGenerating] = useState(false);
   const [progress, setProgress] = useState<{ step: number; total: number; label: string } | null>(null);
@@ -44,7 +45,8 @@ export const RepoDocsStudio = ({ symbols = [], activeProject = '' }: RepoDocsStu
         symbols,
         repoLabel,
         (step, total, label) => setProgress({ step, total, label }),
-        controller.signal
+        controller.signal,
+        projectPath
       );
       setBundle(result);
     } catch (err: any) {
@@ -208,7 +210,7 @@ export const RepoDocsStudio = ({ symbols = [], activeProject = '' }: RepoDocsStu
                 <h1 className="text-2xl font-semibold text-white tracking-tight">{bundle.repoName}</h1>
                 <div className="flex flex-wrap gap-4 text-xs text-slate-400 font-mono mt-2">
                   <span>Generated: {new Date(bundle.generatedAt).toLocaleString()}</span>
-                  <span>Model: {bundle.model}</span>
+                  <span>Model: {bundle.model} ({bundle.modelProfileLabel})</span>
                   <span>{bundle.fileCount} files · {bundle.symbolCount} AST symbols</span>
                 </div>
               </header>

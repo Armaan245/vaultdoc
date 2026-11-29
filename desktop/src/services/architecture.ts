@@ -848,9 +848,8 @@ export function generateArchitectureModel(symbols: ASTSymbol[]): ArchitectureMod
   // Macro flow links
   systemDiagram += `  Client --> Gateway\n`;
   systemDiagram += `  Gateway --> DomainCore\n`;
-  systemDiagram += `  DomainCore --> StateStore\n`;
+  systemDiagram += `  DomainCore <--> StateStore\n`;
   systemDiagram += `  DomainCore --> EgressBridges\n`;
-  systemDiagram += `  StateStore -.-> DomainCore\n`;
 
   // 3. Detailed Architecture Map (Per-File Nodes in 4 Tier Subgraphs)
   let archDiagram = `flowchart LR\n`;

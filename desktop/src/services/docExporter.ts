@@ -1,4 +1,4 @@
-import type { RepoDocBundle } from './docGenerator';
+import { stripDuplicateHeading, type RepoDocBundle } from './docGenerator';
 
 function escapeHtml(str: string): string {
   return str
@@ -40,20 +40,73 @@ function markdownToHtml(md: string): string {
     }
   };
 
+  const isTableSeparator = (cells: string[]) =>
+    cells.length > 0 && cells.every(c => /^:?-{1,}:?$/.test(c.trim()));
+
+  const isPipeRow = (trimmed: string) => {
+    if (!trimmed.includes('|')) return false;
+    if (trimmed.startsWith('|')) return true;
+    const pipeCount = (trimmed.match(/\|/g) || []).length;
+    return pipeCount >= 2 || /^:?-{1,}:?\s*\|/.test(trimmed);
+  };
+
+  const splitPipeCells = (rowStr: string): string[] => {
+    const cleaned = rowStr.trim().replace(/^\|/, '').replace(/\|$/, '');
+    const cells: string[] = [];
+    let current = '';
+    let inBackticks = false;
+    for (let i = 0; i < cleaned.length; i++) {
+      const ch = cleaned[i];
+      if (ch === '`') {
+        inBackticks = !inBackticks;
+        current += ch;
+      } else if (ch === '|' && !inBackticks && cleaned[i - 1] !== '\\') {
+        cells.push(current.trim());
+        current = '';
+      } else {
+        current += ch;
+      }
+    }
+    cells.push(current.trim());
+    return cells;
+  };
+
   const flushTable = () => {
     if (tableBuffer.length === 0) return;
-    const rows = tableBuffer.map(r =>
-      r.trim().replace(/^\|/, '').replace(/\|$/, '').split('|').map(c => c.trim())
-    );
-    const hasSep = rows.length > 1 && rows[1].every(c => /^[-:]+$/.test(c));
+    if (tableBuffer.length === 1) {
+      html.push(`<p>${renderInlineMarkdown(tableBuffer[0].trim())}</p>`);
+      tableBuffer = [];
+      return;
+    }
+    const rows = tableBuffer.map(splitPipeCells);
+    const hasSep = rows.length > 1 && isTableSeparator(rows[1]);
     const headerRow = rows[0];
     const bodyRows = hasSep ? rows.slice(2) : rows.slice(1);
-    let tbl = '<table><thead><tr>';
-    for (const cell of headerRow) tbl += `<th>${renderInlineMarkdown(cell)}</th>`;
+    const colCount = Math.max(headerRow.length, ...bodyRows.map(r => r.length));
+
+    const colClasses = headerRow.map(h => {
+      const lower = h.toLowerCase();
+      if (lower.includes('route') || lower.includes('endpoint') || lower.includes('path')) return 'col-route';
+      if (lower.includes('method')) return 'col-method';
+      if (lower.includes('depend')) return 'col-dependencies';
+      if (lower.includes('desc') || lower.includes('purpose') || lower.includes('summary')) return 'col-description';
+      return '';
+    });
+    const isApiRoutesTable = colClasses.includes('col-route') && (colClasses.includes('col-method') || colClasses.includes('col-description'));
+
+    let tbl = isApiRoutesTable ? '<table class="api-routes-table"><thead><tr>' : '<table><thead><tr>';
+    for (let i = 0; i < colCount; i++) {
+      const cls = colClasses[i] ? ` class="${colClasses[i]}"` : '';
+      tbl += `<th${cls}>${renderInlineMarkdown(headerRow[i] || '')}</th>`;
+    }
     tbl += '</tr></thead><tbody>';
     for (const row of bodyRows) {
+      if (isTableSeparator(row)) continue;
       tbl += '<tr>';
-      for (const cell of row) tbl += `<td>${renderInlineMarkdown(cell)}</td>`;
+      for (let i = 0; i < colCount; i++) {
+        const cls = colClasses[i] ? ` class="${colClasses[i]}"` : '';
+        tbl += `<td${cls}>${renderInlineMarkdown(row[i] || '')}</td>`;
+      }
       tbl += '</tr>';
     }
     tbl += '</tbody></table>';
@@ -88,7 +141,7 @@ function markdownToHtml(md: string): string {
       continue;
     }
 
-    if (trimmed.startsWith('|') && trimmed.endsWith('|')) {
+    if (isPipeRow(trimmed)) {
       flushList();
       tableBuffer.push(line);
       continue;
@@ -176,7 +229,7 @@ export function exportAsMarkdown(bundle: RepoDocBundle): void {
     `# ${bundle.repoName} — Technical Documentation`,
     '',
     `- **Generated:** ${dateStr}`,
-    `- **Model:** \`${bundle.model}\``,
+    `- **Model:** \`${bundle.model}\` (${bundle.modelProfileLabel || 'Standard Profile'})`,
     `- **Indexed Scope:** ${bundle.fileCount} files, ${bundle.symbolCount} AST symbols`,
     `- **Generator:** VaultDoc (Local Air-Gapped)`,
     '',
@@ -211,10 +264,11 @@ export function exportAsOfflineHtml(bundle: RepoDocBundle): void {
         sec.id === 'architecture' && bundle.mermaidSvg
           ? `<div class="diagram-card">${bundle.mermaidSvg}</div>`
           : '';
+      const cleanMd = stripDuplicateHeading(sec.markdown, sec.title);
       return `<section id="${escapeHtml(sec.id)}" class="doc-section">
         <h2>${escapeHtml(sec.title)}</h2>
         ${diagramBlock}
-        ${markdownToHtml(sec.markdown)}
+        ${markdownToHtml(cleanMd)}
       </section>`;
     })
     .join('\n');
@@ -416,7 +470,7 @@ export function exportAsOfflineHtml(bundle: RepoDocBundle): void {
       <h1>${escapeHtml(bundle.repoName)} — Technical Documentation</h1>
       <div class="meta-row">
         <span>Generated: ${escapeHtml(dateStr)}</span>
-        <span>Model: ${escapeHtml(bundle.model)}</span>
+        <span>Model: ${escapeHtml(bundle.model)} (${escapeHtml(bundle.modelProfileLabel || 'Standard Profile')})</span>
         <span>Scope: ${bundle.fileCount} files · ${bundle.symbolCount} AST symbols</span>
       </div>
     </header>
@@ -445,10 +499,11 @@ export function exportAsCleanPdf(bundle: RepoDocBundle): void {
         sec.id === 'architecture' && bundle.mermaidSvg
           ? `<div class="vp-diagram">${bundle.mermaidSvg}</div>`
           : '';
+      const cleanMd = stripDuplicateHeading(sec.markdown, sec.title);
       return `<section class="vp-section">
         <h2>${escapeHtml(sec.title)}</h2>
         ${diagramBlock}
-        ${markdownToHtml(sec.markdown)}
+        ${markdownToHtml(cleanMd)}
       </section>`;
     })
     .join('\n');
@@ -462,6 +517,7 @@ export function exportAsCleanPdf(bundle: RepoDocBundle): void {
       #root { display: none !important; }
       html, body {
         height: auto !important;
+        min-height: 0 !important;
         width: auto !important;
         overflow: visible !important;
         background: #ffffff !important;
@@ -471,7 +527,8 @@ export function exportAsCleanPdf(bundle: RepoDocBundle): void {
       }
       #vaultdoc-repo-print-root {
         display: block !important;
-        padding: 18mm !important;
+        padding: 18mm 18mm 12mm 18mm !important;
+        margin: 0 !important;
         font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif !important;
         color: #0f172a !important;
         background: #ffffff !important;
@@ -492,14 +549,16 @@ export function exportAsCleanPdf(bundle: RepoDocBundle): void {
       }
       #vaultdoc-repo-print-root h1 { font-size: 22px; margin: 0 0 8px; color: #0f172a; }
       #vaultdoc-repo-print-root .vp-meta { font-size: 11px; color: #475569; font-family: monospace; }
-      #vaultdoc-repo-print-root .vp-section { margin-bottom: 24px; }
-      #vaultdoc-repo-print-root h2 { font-size: 16px; border-bottom: 1px solid #cbd5e1; padding-bottom: 6px; margin: 18px 0 10px; color: #0f172a; page-break-after: avoid; }
-      #vaultdoc-repo-print-root h3 { font-size: 13.5px; margin: 14px 0 6px; color: #1e293b; page-break-after: avoid; }
+      #vaultdoc-repo-print-root .vp-section { margin-bottom: 20px; }
+      #vaultdoc-repo-print-root .vp-section:last-child { margin-bottom: 0 !important; page-break-after: auto !important; break-after: auto !important; }
+      #vaultdoc-repo-print-root .vp-section:last-child > *:last-child { margin-bottom: 0 !important; }
+      #vaultdoc-repo-print-root h2 { font-size: 16px; border-bottom: 1px solid #cbd5e1; padding-bottom: 6px; margin: 18px 0 10px; color: #0f172a; break-after: avoid; page-break-after: avoid; }
+      #vaultdoc-repo-print-root h3 { font-size: 13.5px; margin: 14px 0 6px; color: #1e293b; break-after: avoid; page-break-after: avoid; }
+      #vaultdoc-repo-print-root h4 { font-size: 12px; margin: 10px 0 4px; color: #1e293b; break-after: avoid; page-break-after: avoid; }
       #vaultdoc-repo-print-root p, #vaultdoc-repo-print-root li { font-size: 11.5px; color: #1e293b; }
       #vaultdoc-repo-print-root .vp-diagram,
       #vaultdoc-repo-print-root .code-wrap,
       #vaultdoc-repo-print-root pre,
-      #vaultdoc-repo-print-root table,
       #vaultdoc-repo-print-root blockquote {
         break-inside: avoid !important;
         page-break-inside: avoid !important;
@@ -517,9 +576,20 @@ export function exportAsCleanPdf(bundle: RepoDocBundle): void {
       #vaultdoc-repo-print-root pre { background: #f8fafc; color: #0f172a; padding: 10px; margin: 0; font-size: 10px; white-space: pre-wrap; word-break: break-word; }
       #vaultdoc-repo-print-root code { font-family: ui-monospace, monospace; background: #f1f5f9; padding: 1px 4px; border-radius: 4px; font-size: 10.5px; }
       #vaultdoc-repo-print-root pre code { background: none; padding: 0; }
-      #vaultdoc-repo-print-root table { width: 100%; border-collapse: collapse; margin: 10px 0; font-size: 10.5px; }
-      #vaultdoc-repo-print-root th, #vaultdoc-repo-print-root td { border: 1px solid #cbd5e1; padding: 6px 8px; text-align: left; }
-      #vaultdoc-repo-print-root th { background: #f1f5f9; }
+      #vaultdoc-repo-print-root table { width: 100%; border-collapse: collapse; margin: 12px 0; font-size: 10.5px; table-layout: fixed; }
+      #vaultdoc-repo-print-root thead { display: table-header-group; }
+      #vaultdoc-repo-print-root tr { break-inside: avoid !important; page-break-inside: avoid !important; }
+      #vaultdoc-repo-print-root th, #vaultdoc-repo-print-root td { border: 1px solid #cbd5e1; padding: 6px 10px; text-align: left; vertical-align: top; word-break: break-word; overflow-wrap: anywhere; }
+      #vaultdoc-repo-print-root th { background: #f1f5f9; font-weight: 600; color: #0f172a; }
+      #vaultdoc-repo-print-root tbody tr:nth-child(even) { background: #f8fafc; }
+      #vaultdoc-repo-print-root .api-routes-table th.col-route,
+      #vaultdoc-repo-print-root .api-routes-table td.col-route { width: 36%; font-family: ui-monospace, monospace; font-size: 9.5px; word-break: normal; overflow-wrap: anywhere; }
+      #vaultdoc-repo-print-root .api-routes-table th.col-method,
+      #vaultdoc-repo-print-root .api-routes-table td.col-method { width: 10%; white-space: nowrap; }
+      #vaultdoc-repo-print-root .api-routes-table th.col-description,
+      #vaultdoc-repo-print-root .api-routes-table td.col-description { width: 36%; }
+      #vaultdoc-repo-print-root .api-routes-table th.col-dependencies,
+      #vaultdoc-repo-print-root .api-routes-table td.col-dependencies { width: 18%; }
     }
   `;
 
@@ -529,7 +599,7 @@ export function exportAsCleanPdf(bundle: RepoDocBundle): void {
     <div class="vp-cover">
       <div class="vp-badge">VaultDoc Technical Specification (Local)</div>
       <h1>${escapeHtml(bundle.repoName)}</h1>
-      <div class="vp-meta">Generated: ${escapeHtml(dateStr)} · Model: ${escapeHtml(bundle.model)} · ${bundle.fileCount} files · ${bundle.symbolCount} AST symbols</div>
+      <div class="vp-meta">Generated: ${escapeHtml(dateStr)} · Model: ${escapeHtml(bundle.model)} (${escapeHtml(bundle.modelProfileLabel || 'Standard Profile')}) · ${bundle.fileCount} files · ${bundle.symbolCount} AST symbols</div>
     </div>
     ${sectionsHtml}
   `;

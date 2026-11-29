@@ -491,7 +491,11 @@ function App() {
 
           {/* Generate Repo Docs Studio */}
           <div className={activeTab === 'repo-docs' ? 'h-full w-full flex-1' : 'hidden'}>
-            <RepoDocsStudio symbols={symbols} activeProject={activeProject} />
+            <RepoDocsStudio
+              symbols={symbols}
+              activeProject={activeProject}
+              projectPath={projects.find(p => p.id === activeProject || p.name === activeProject)?.path}
+            />
           </div>
 
           {/* Docs / Technical Specification Editor */}
