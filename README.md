@@ -45,6 +45,28 @@ Whether you want complete privacy running entirely offline via **Ollama**, or ex
 
 ---
 
+---
+
+## ⚡ Quick Start (Download Binary)
+
+Download the pre-built native desktop installer for your platform from the [GitHub Releases](../../releases/latest) page:
+
+| Platform | Installer Formats | Notes |
+| :--- | :--- | :--- |
+| **Windows** | `.exe` (NSIS) / `.msi` | Includes bundled Ollama sidecar (`127.0.0.1:11434`) |
+| **macOS** | `.dmg` (Apple Silicon & Intel) | Supports macOS 10.15+ |
+| **Linux** | `.AppImage` / `.deb` | Requires `libwebkit2gtk-4.1` on Debian/Ubuntu |
+
+> **First-Launch Note:** Because Fair Source release binaries are currently unsigned, Windows SmartScreen may show *"Windows protected your PC"* (**More info → Run anyway**) and macOS Gatekeeper may require **Right-click → Open** on first launch.
+
+For local AI inference, pull the default models once Ollama is running:
+```bash
+ollama pull nomic-embed-text
+ollama pull qwen2.5-coder:7b
+```
+
+---
+
 ## 🏛️ System Architecture
 
 ```mermaid
@@ -136,27 +158,7 @@ vaultdoc/
 └── tsconfig.json             # Root TypeScript configuration
 ```
 
----
 
-## ⚡ Quick Start (Download Binary)
-
-Download the pre-built native desktop installer for your platform from the [GitHub Releases](../../releases/latest) page:
-
-| Platform | Installer Formats | Notes |
-| :--- | :--- | :--- |
-| **Windows** | `.exe` (NSIS) / `.msi` | Includes bundled Ollama sidecar (`127.0.0.1:11434`) |
-| **macOS** | `.dmg` (Apple Silicon & Intel) | Supports macOS 10.15+ |
-| **Linux** | `.AppImage` / `.deb` | Requires `libwebkit2gtk-4.1` on Debian/Ubuntu |
-
-> **First-Launch Note:** Because Fair Source release binaries are currently unsigned, Windows SmartScreen may show *"Windows protected your PC"* (**More info → Run anyway**) and macOS Gatekeeper may require **Right-click → Open** on first launch.
-
-For local AI inference, pull the default models once Ollama is running:
-```bash
-ollama pull nomic-embed-text
-ollama pull qwen2.5-coder:7b
-```
-
----
 
 ## 🛠️ Build from Source
 
