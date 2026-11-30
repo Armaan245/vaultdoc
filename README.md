@@ -45,7 +45,6 @@ Whether you want complete privacy running entirely offline via **Ollama**, or ex
 
 ---
 
----
 
 ## ⚡ Quick Start (Download Binary)
 
